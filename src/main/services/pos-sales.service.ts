@@ -27,12 +27,14 @@ export class POSSalesService {
     let itemDiscountTotal = 0;
     let taxTotal = 0;
 
+    const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
+
     const items = input.items.map((item) => {
-      const lineSub = Math.round(item.quantity * item.unitPrice * 100) / 100;
-      const lineDisc = Math.round(item.discount * 100) / 100;
+      const lineSub = round6(item.quantity * item.unitPrice);
+      const lineDisc = round6(item.discount);
       const taxable = Math.max(0, lineSub - lineDisc);
-      const tax = Math.round(taxable * (item.taxRate / 100) * 100) / 100;
-      const lineTotal = Math.round((taxable + tax) * 100) / 100;
+      const tax = round6(taxable * (item.taxRate / 100));
+      const lineTotal = round6(taxable + tax);
 
       subtotal += lineSub;
       itemDiscountTotal += lineDisc;
@@ -45,17 +47,16 @@ export class POSSalesService {
       };
     });
 
-    subtotal = Math.round(subtotal * 100) / 100;
-    itemDiscountTotal = Math.round(itemDiscountTotal * 100) / 100;
-    const orderDiscount = Math.round(input.orderDiscount * 100) / 100;
-    taxTotal = Math.round(taxTotal * 100) / 100;
-    const grandTotal =
-      Math.round((subtotal - itemDiscountTotal - orderDiscount + taxTotal) * 100) / 100;
+    subtotal = round6(subtotal);
+    itemDiscountTotal = round6(itemDiscountTotal);
+    const orderDiscount = round6(input.orderDiscount);
+    taxTotal = round6(taxTotal);
+    const grandTotal = round6(subtotal - itemDiscountTotal - orderDiscount + taxTotal);
 
     const paidAmount = input.payments
       .filter((p) => p.paymentMethod !== 'Borrow' && p.paymentMethod !== 'Credit')
       .reduce((sum, p) => sum + p.amount, 0);
-    const changeAmount = Math.max(0, Math.round((input.amountTendered - grandTotal) * 100) / 100);
+    const changeAmount = Math.max(0, round6(input.amountTendered - grandTotal));
 
     return {
       subtotal,
@@ -327,8 +328,8 @@ export class POSSalesService {
     const sale = this.db.prepare('SELECT * FROM sales_orders WHERE id = ?').get(saleId) as SalesOrderEntity | undefined;
     if (!sale) throw new Error('Sale not found');
 
-    const newPaidAmount = Math.round(((sale.paid_amount || 0) + amount) * 100) / 100;
-    const newStatus = newPaidAmount >= sale.grand_total ? 'Paid' : 'Partially paid';
+    const newPaidAmount = Math.round(((sale.paid_amount || 0) + amount) * 1e6) / 1e6;
+    const newStatus = newPaidAmount >= sale.grand_total - 0.0001 ? 'Paid' : 'Partially paid';
     const now = new Date().toISOString();
 
     const insertPayment = this.db.prepare(`
@@ -508,24 +509,24 @@ export class POSSalesService {
       date: today,
       generatedAt: now,
       totalOrders,
-      totalSalesUsd: Math.round(totalSalesUsd * 100) / 100,
+      totalSalesUsd: Math.round(totalSalesUsd * 1e6) / 1e6,
       totalSalesLbp,
       takeawayCount,
-      takeawayTotalUsd: Math.round(takeawayTotalUsd * 100) / 100,
+      takeawayTotalUsd: Math.round(takeawayTotalUsd * 1e6) / 1e6,
       takeawayTotalLbp,
       dineInCount,
-      dineInTotalUsd: Math.round(dineInTotalUsd * 100) / 100,
+      dineInTotalUsd: Math.round(dineInTotalUsd * 1e6) / 1e6,
       dineInTotalLbp,
       playstationCount,
-      playstationTotalUsd: Math.round(playstationTotalUsd * 100) / 100,
+      playstationTotalUsd: Math.round(playstationTotalUsd * 1e6) / 1e6,
       playstationTotalLbp,
-      cashUsdCollected: Math.round(cashUsdCollected * 100) / 100,
+      cashUsdCollected: Math.round(cashUsdCollected * 1e6) / 1e6,
       cashLbpCollected,
       debtsCount,
-      debtsTotalUsd: Math.round(debtsTotalUsd * 100) / 100,
+      debtsTotalUsd: Math.round(debtsTotalUsd * 1e6) / 1e6,
       debtsTotalLbp,
       expensesCount: expenseRows.length,
-      totalExpensesUsd: Math.round(totalExpensesUsd * 100) / 100,
+      totalExpensesUsd: Math.round(totalExpensesUsd * 1e6) / 1e6,
       totalExpensesLbp,
       expenseItems: expenseRows.map((e) => ({
         id: e.id,
@@ -534,7 +535,7 @@ export class POSSalesService {
         amount: e.amount,
         payment_method: e.payment_method,
       })),
-      netCashExpectedUsd: Math.round(netCashExpectedUsd * 100) / 100,
+      netCashExpectedUsd: Math.round(netCashExpectedUsd * 1e6) / 1e6,
       netCashExpectedLbp,
       activeShiftId,
       shiftStatus,

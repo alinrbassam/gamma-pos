@@ -11,13 +11,15 @@ import { SalesOrderEntity } from '@shared/types';
 import { ThermalReceiptModal } from './ThermalReceiptModal';
 import { History, Printer, Undo2 } from 'lucide-react';
 import { formatDateTime } from '@utils/date';
-import { formatCurrency } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
+import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 
 export const SalesHistoryPage: React.FC = () => {
   const { salesHistory, loadSalesHistory, selectedSale, loadSaleById, processRefund } =
     usePOSStore();
   const { user } = useAuthStore();
   const { language } = useLanguageStore();
+  const { usdToLbpRate } = useExchangeRateStore();
   const [search, setSearch] = useState('');
   const [activeReceiptSale, setActiveReceiptSale] = useState<SalesOrderEntity | null>(null);
 
@@ -167,7 +169,7 @@ export const SalesHistoryPage: React.FC = () => {
       header: language === 'ar' ? 'الإجمالي' : 'Grand Total',
       render: (s) => (
         <span className="font-black text-slate-900 dark:text-slate-100 font-mono">
-          {formatCurrency(s.grand_total)}
+          {formatLBP(Math.round((s.grand_total || 0) * ((s as any).exchange_rate || usdToLbpRate || 89500)))}
         </span>
       ),
     },

@@ -7,9 +7,13 @@ import { Badge } from '@components/ui/Badge';
 import { PurchaseOrderEntity } from '@shared/types';
 import { History } from 'lucide-react';
 import { formatDateTime } from '@utils/date';
+import { formatLBP } from '@renderer/utils/currency';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 
 export const PurchasingHistoryPage: React.FC = () => {
   const { orders, loadOrders } = usePurchasingStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const rate = usdToLbpRate || 89500;
   const [search, setSearch] = useState('');
 
   useEffect(() => {
@@ -37,7 +41,7 @@ export const PurchasingHistoryPage: React.FC = () => {
     {
       key: 'grand_total',
       header: 'Total Value',
-      render: (po) => <span className="font-black">${po.grand_total.toFixed(2)}</span>,
+      render: (po) => <span className="font-black font-mono">{formatLBP(Math.round((po.grand_total || 0) * rate))}</span>,
     },
     {
       key: 'status',

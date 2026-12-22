@@ -8,9 +8,8 @@ import { useZoomStore } from '../../stores/useZoomStore';
 import { SearchBox } from '../ui/SearchBox';
 import { Notifications } from './Notifications';
 import { UserProfile } from './UserProfile';
-import { Sun, Moon, Monitor, Globe, Shield, ShoppingCart, ChevronDown, Check, Wifi, WifiOff, RefreshCw, ZoomIn, ZoomOut, DollarSign } from 'lucide-react';
+import { Sun, Moon, Monitor, Globe, Shield, ShoppingCart, ChevronDown, Check, Wifi, WifiOff, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { useExchangeRateStore } from '../../stores/useExchangeRateStore';
-import { ExchangeRateModal } from '../rates/ExchangeRateModal';
 
 export const TopBar: React.FC = () => {
   const navigate = useNavigate();
@@ -19,8 +18,7 @@ export const TopBar: React.FC = () => {
   const { activeRoleMode, setRoleMode, setManagerUnlockModalOpen } = useAuthStore();
   const { updateEvent, isInstallingUpdate, installUpdate } = useCommercialStore();
   const { zoom, zoomIn, zoomOut, resetZoom } = useZoomStore();
-  const { usdToLbpRate, fetchRates } = useExchangeRateStore();
-  const [isRateModalOpen, setIsRateModalOpen] = React.useState(false);
+  const { fetchRates } = useExchangeRateStore();
   const [searchQuery, setSearchQuery] = React.useState('');
   const [isLangOpen, setIsLangOpen] = React.useState(false);
   const [isOnline, setIsOnline] = React.useState<boolean>(navigator.onLine);
@@ -57,14 +55,6 @@ export const TopBar: React.FC = () => {
   React.useEffect(() => {
     fetchRates();
   }, [fetchRates]);
-
-  const handleRateClick = () => {
-    if (activeRoleMode !== 'manager') {
-      setManagerUnlockModalOpen(true);
-      return;
-    }
-    setIsRateModalOpen(true);
-  };
 
   const handleRoleToggle = () => {
     if (activeRoleMode === 'cashier') {
@@ -127,20 +117,6 @@ export const TopBar: React.FC = () => {
               </span>
             </>
           )}
-        </button>
-
-        {/* Currency Exchange Rate Quick Badge */}
-        <button
-          onClick={handleRateClick}
-          className="flex items-center space-x-1.5 rtl:space-x-reverse px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100/80 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800/60 rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 transition-all shadow-xs"
-          title={
-            activeRoleMode === 'manager'
-              ? 'Manager: Click to configure USD & PlayStation rates'
-              : 'USD Rate: 1 $ = ' + usdToLbpRate.toLocaleString('en-US') + ' L.L (Manager access required to edit)'
-          }
-        >
-          <DollarSign className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-          <span>$1 = {usdToLbpRate.toLocaleString('en-US')} L.L</span>
         </button>
 
         {/* Theme Switcher */}
@@ -351,11 +327,6 @@ export const TopBar: React.FC = () => {
         <Notifications />
         <UserProfile />
       </div>
-
-      <ExchangeRateModal
-        isOpen={isRateModalOpen}
-        onClose={() => setIsRateModalOpen(false)}
-      />
     </header>
   );
 };

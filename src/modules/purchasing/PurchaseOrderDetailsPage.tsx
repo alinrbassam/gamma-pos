@@ -6,11 +6,15 @@ import { Button } from '@components/ui/Button';
 import { Badge } from '@components/ui/Badge';
 import { Printer, ArrowLeft, Truck, CheckCircle2 } from 'lucide-react';
 import { formatDate } from '@utils/date';
+import { formatLBP } from '@renderer/utils/currency';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 
 export const PurchaseOrderDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { selectedOrder, loadOrderById, updateOrderStatus, isLoading } = usePurchasingStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const rate = usdToLbpRate || 89500;
 
   useEffect(() => {
     if (id) {
@@ -110,9 +114,9 @@ export const PurchaseOrderDetailsPage: React.FC = () => {
                 <th className="p-3">Product ID</th>
                 <th className="p-3 text-right">Ordered Qty</th>
                 <th className="p-3 text-right">Received Qty</th>
-                <th className="p-3 text-right">Unit Cost ($ USD)</th>
-                <th className="p-3 text-right">Tax ($ USD)</th>
-                <th className="p-3 text-right">Line Total ($ USD)</th>
+                <th className="p-3 text-right">Unit Cost (L.L)</th>
+                <th className="p-3 text-right">Tax (L.L)</th>
+                <th className="p-3 text-right">Line Total (L.L)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -123,9 +127,9 @@ export const PurchaseOrderDetailsPage: React.FC = () => {
                   <td className="p-3 text-right font-medium text-emerald-600">
                     {item.received_qty}
                   </td>
-                  <td className="p-3 text-right">${item.unit_cost.toFixed(2)}</td>
-                  <td className="p-3 text-right">${item.tax_amount.toFixed(2)}</td>
-                  <td className="p-3 text-right font-bold">${item.line_total.toFixed(2)}</td>
+                  <td className="p-3 text-right">{formatLBP(Math.round(item.unit_cost * rate))}</td>
+                  <td className="p-3 text-right">{formatLBP(Math.round(item.tax_amount * rate))}</td>
+                  <td className="p-3 text-right font-bold">{formatLBP(Math.round(item.line_total * rate))}</td>
                 </tr>
               ))}
             </tbody>
@@ -137,19 +141,19 @@ export const PurchaseOrderDetailsPage: React.FC = () => {
           <div className="w-64 space-y-2 text-xs">
             <div className="flex justify-between text-slate-500">
               <span>Subtotal:</span>
-              <span className="font-bold">${selectedOrder.subtotal.toFixed(2)}</span>
+              <span className="font-bold">{formatLBP(Math.round(selectedOrder.subtotal * rate))}</span>
             </div>
             <div className="flex justify-between text-slate-500">
               <span>Tax Total:</span>
-              <span className="font-bold">${selectedOrder.tax_subtotal.toFixed(2)}</span>
+              <span className="font-bold">{formatLBP(Math.round(selectedOrder.tax_subtotal * rate))}</span>
             </div>
             <div className="flex justify-between text-slate-500">
               <span>Shipping & Freight:</span>
-              <span className="font-bold">${selectedOrder.shipping_cost.toFixed(2)}</span>
+              <span className="font-bold">{formatLBP(Math.round(selectedOrder.shipping_cost * rate))}</span>
             </div>
             <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-800 text-base font-black text-slate-900 dark:text-slate-100">
               <span>Grand Total:</span>
-              <span>${selectedOrder.grand_total.toFixed(2)}</span>
+              <span>{formatLBP(Math.round(selectedOrder.grand_total * rate))}</span>
             </div>
           </div>
         </div>

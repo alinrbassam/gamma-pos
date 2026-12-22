@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { usePOSStore } from '@stores/usePOSStore';
 import { useLanguageStore } from '@stores/useLanguageStore';
 import { SalesOrderEntity } from '@shared/types';
-import { formatCurrency } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
 import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 import { Button } from '@components/ui/Button';
 import {
@@ -100,11 +100,10 @@ export const DebtsPage: React.FC = () => {
   }, [debts]);
 
   const handleOpenSettleModal = (debt: SalesOrderEntity) => {
-    const remaining = Math.max(0, (debt.grand_total || 0) - (debt.paid_amount || 0));
+    const rate = usdToLbpRate || 89500;
+    const remainingLbp = Math.round(Math.max(0, (debt.grand_total || 0) - (debt.paid_amount || 0)) * rate);
     setSelectedDebt(debt);
-    const initialAmount =
-      remaining % 1 === 0 ? remaining.toString() : (Math.round(remaining * 100) / 100).toString();
-    setRepayAmount(initialAmount);
+    setRepayAmount(String(remainingLbp));
     setRepayMethod('Cash');
     setRepayNotes('');
   };
@@ -113,16 +112,18 @@ export const DebtsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedDebt) return;
 
-    let amount = parseFloat(repayAmount.replace(',', '.'));
-    if (isNaN(amount) || amount <= 0) {
+    const rate = usdToLbpRate || 89500;
+    const amountLbp = parseFloat(repayAmount.replace(/,/g, ''));
+    if (isNaN(amountLbp) || amountLbp <= 0) {
       alert(language === 'ar' ? 'يرجى إدخال مبلغ سداد صحيح' : 'Please enter a valid repayment amount');
       return;
     }
 
     const remaining = Math.max(0, (selectedDebt.grand_total || 0) - (selectedDebt.paid_amount || 0));
+    const remainingLbp = Math.round(remaining * rate);
+    let amount = amountLbp / rate;
 
-    // If user pays remaining debt or slightly more due to rounding (e.g. 11 for 10.5), clamp to remaining to close out the debt
-    if (amount >= remaining || Math.abs(amount - remaining) <= 0.5) {
+    if (amountLbp >= remainingLbp || Math.abs(amountLbp - remainingLbp) <= 1000) {
       amount = remaining;
     }
 
@@ -177,7 +178,7 @@ export const DebtsPage: React.FC = () => {
             <AlertTriangle className="h-5 w-5" />
           </div>
           <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400">
-            {formatCurrency(metrics.totalOutstanding)}
+            {formatLBP(Math.round(metrics.totalOutstanding * (usdToLbpRate || 89500)))}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
             {language === 'ar' ? 'مبالغ مستحقة لم يتم تحصيلها بعد' : 'Uncollected credit amount'}
@@ -324,14 +325,14 @@ export const DebtsPage: React.FC = () => {
                       )}
                     </td>
                     <td className="p-3.5 font-mono font-bold text-slate-200">
-                      {formatCurrency(item.grand_total)}
+                      {formatLBP(Math.round((item.grand_total || 0) * (usdToLbpRate || 89500)))}
                     </td>
                     <td className="p-3.5 font-mono text-emerald-400">
-                      {formatCurrency(item.paid_amount || 0)}
+                      {formatLBP(Math.round((item.paid_amount || 0) * (usdToLbpRate || 89500)))}
                     </td>
                     <td className="p-3.5 font-mono font-black text-sm">
                       <span className={remaining > 0 ? 'text-rose-400' : 'text-emerald-400'}>
-                        {formatCurrency(remaining)}
+                        {formatLBP(Math.round(remaining * (usdToLbpRate || 89500)))}
                       </span>
                     </td>
                     <td className="p-3.5">
@@ -412,16 +413,20 @@ export const DebtsPage: React.FC = () => {
             <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-2xl space-y-1.5 text-xs">
               <div className="flex justify-between text-slate-400">
                 <span>{language === 'ar' ? 'إجمالي الفاتورة الأصلية:' : 'Original Total:'}</span>
-                <span className="font-mono text-slate-200">{formatCurrency(selectedDebt.grand_total)}</span>
+                <span className="font-mono text-slate-200">
+                  {formatLBP(Math.round((selectedDebt.grand_total || 0) * (usdToLbpRate || 89500)))}
+                </span>
               </div>
               <div className="flex justify-between text-slate-400">
                 <span>{language === 'ar' ? 'المدفوع سابقاً:' : 'Already Paid:'}</span>
-                <span className="font-mono text-emerald-400">{formatCurrency(selectedDebt.paid_amount || 0)}</span>
+                <span className="font-mono text-emerald-400">
+                  {formatLBP(Math.round((selectedDebt.paid_amount || 0) * (usdToLbpRate || 89500)))}
+                </span>
               </div>
               <div className="flex justify-between font-black text-rose-400 pt-1 border-t border-slate-800 text-sm">
                 <span>{language === 'ar' ? 'المتبقي كدين حالياً:' : 'Current Remaining Debt:'}</span>
                 <span className="font-mono">
-                  {formatCurrency(Math.max(0, (selectedDebt.grand_total || 0) - (selectedDebt.paid_amount || 0)))}
+                  {formatLBP(Math.round(Math.max(0, (selectedDebt.grand_total || 0) - (selectedDebt.paid_amount || 0)) * (usdToLbpRate || 89500)))}
                 </span>
               </div>
             </div>
@@ -430,34 +435,26 @@ export const DebtsPage: React.FC = () => {
               {/* Repay Amount */}
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1">
-                  {language === 'ar' ? 'مبلغ السداد الحالي ($ USD):' : 'Repayment Amount ($ USD):'}
+                  {language === 'ar' ? 'مبلغ السداد الحالي (ل.ل):' : 'Repayment Amount (L.L):'}
                 </label>
                 <div className="relative">
                   <input
                     type="text"
-                    inputMode="decimal"
+                    inputMode="numeric"
                     value={repayAmount}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/[^0-9.,]/g, '');
+                      const val = e.target.value.replace(/[^0-9]/g, '');
                       setRepayAmount(val);
                     }}
-                    placeholder="e.g. 15.00"
+                    placeholder="e.g. 500000"
                     className="w-full px-3.5 py-2.5 bg-[#0B1120] border border-slate-700 rounded-xl text-lg font-black font-mono text-white focus:outline-none focus:border-amber-500"
                     autoFocus
                     required
                   />
                   <span className="absolute right-3 rtl:right-auto rtl:left-3 top-3 text-xs text-amber-400 font-bold">
-                    USD ($)
+                    L.L
                   </span>
                 </div>
-                {parseFloat(repayAmount.replace(',', '.')) > 0 && (
-                  <p className="text-[11px] font-bold text-emerald-400 mt-1">
-                    ≈ {Math.round((parseFloat(repayAmount.replace(',', '.')) || 0) * (usdToLbpRate || 89500)).toLocaleString('en-US')} L.L
-                    <span className="text-[10px] text-slate-400 font-normal ml-1">
-                      ($1 = {(usdToLbpRate || 89500).toLocaleString('en-US')} L.L)
-                    </span>
-                  </p>
-                )}
                 {/* Quick Full Settle Button */}
                 <div className="flex justify-between items-center mt-1.5 px-0.5">
                   <span className="text-[11px] text-slate-400">
@@ -466,13 +463,15 @@ export const DebtsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      const remaining = Math.max(0, (selectedDebt.grand_total || 0) - (selectedDebt.paid_amount || 0));
-                      const val = remaining % 1 === 0 ? remaining.toString() : (Math.round(remaining * 100) / 100).toString();
-                      setRepayAmount(val);
+                      const remainingLbp = Math.round(
+                        Math.max(0, (selectedDebt.grand_total || 0) - (selectedDebt.paid_amount || 0)) *
+                          (usdToLbpRate || 89500),
+                      );
+                      setRepayAmount(String(remainingLbp));
                     }}
                     className="text-xs font-bold text-amber-400 hover:text-amber-300 underline"
                   >
-                    {formatCurrency(Math.max(0, (selectedDebt.grand_total || 0) - (selectedDebt.paid_amount || 0)))}
+                    {formatLBP(Math.round(Math.max(0, (selectedDebt.grand_total || 0) - (selectedDebt.paid_amount || 0)) * (usdToLbpRate || 89500)))}
                   </button>
                 </div>
               </div>

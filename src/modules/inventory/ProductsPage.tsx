@@ -12,7 +12,7 @@ import { Card } from '@components/ui/Card';
 import { ProductEntity } from '@shared/types';
 import { Plus, Package, Edit, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { formatCurrency, formatUSD, formatLBP } from '@renderer/utils/currency';
+import { formatLBP } from '@renderer/utils/currency';
 
 export const ProductsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -134,10 +134,10 @@ export const ProductsPage: React.FC = () => {
     },
     {
       key: 'selling_price',
-      header: language === 'ar' ? 'سعر البيع ($)' : 'Selling Price ($)',
+      header: language === 'ar' ? 'سعر البيع (ل.ل)' : 'Selling Price (L.L)',
       render: (p) => (
         <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono">
-          {formatCurrency(p.selling_price)}
+          {formatLBP(Math.round((p.selling_price || 0) * usdToLbpRate))}
         </span>
       ),
     },
@@ -145,29 +145,24 @@ export const ProductsPage: React.FC = () => {
       ? [
           {
             key: 'purchase_cost' as keyof ProductEntity,
-            header: language === 'ar' ? 'سعر التكلفة ($)' : 'Purchase Cost ($)',
+            header: language === 'ar' ? 'سعر التكلفة (ل.ل)' : 'Purchase Cost (L.L)',
             render: (p: ProductEntity) => (
               <span className="text-slate-500 font-mono text-xs">
-                {formatCurrency(p.purchase_cost)}
+                {formatLBP(Math.round((p.purchase_cost || 0) * usdToLbpRate))}
               </span>
             ),
           },
           {
             key: 'stock_cost_value' as any,
-            header: language === 'ar' ? 'إجمالي قيمة المخزون ($)' : 'Total Stock Value ($)',
+            header: language === 'ar' ? 'إجمالي قيمة المخزون (ل.ل)' : 'Total Stock Value (L.L)',
             render: (p: ProductEntity) => {
               const qty = p.quantity_on_hand || 0;
               const cost = p.purchase_cost || 0;
-              const valUsd = qty * cost;
+              const valLbp = Math.round(qty * cost * usdToLbpRate);
               return (
-                <div>
-                  <span className="font-extrabold text-xs text-sky-600 dark:text-sky-400 font-mono block">
-                    {formatUSD(valUsd)}
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    ({formatLBP(valUsd * usdToLbpRate)})
-                  </span>
-                </div>
+                <span className="font-extrabold text-xs text-sky-600 dark:text-sky-400 font-mono block">
+                  {formatLBP(valLbp)}
+                </span>
               );
             },
           },
@@ -265,11 +260,8 @@ export const ProductsPage: React.FC = () => {
               <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
                 {language === 'ar' ? 'قيمة المخزون (سعر التكلفة)' : 'Stock Valuation (Cost Value)'}
               </p>
-              <p className="text-xl font-black text-amber-600 dark:text-amber-400 font-mono mt-0.5">
-                {formatUSD(stats.totalCostUsd)}
-              </p>
-              <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-                ({formatLBP(stats.totalCostUsd * usdToLbpRate)})
+              <p className="text-lg font-black text-amber-600 dark:text-amber-400 font-mono mt-0.5">
+                {formatLBP(Math.round(stats.totalCostUsd * usdToLbpRate))}
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold text-lg">
@@ -284,11 +276,8 @@ export const ProductsPage: React.FC = () => {
             <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
               {language === 'ar' ? 'قيمة المخزون (سعر البيع)' : 'Stock Valuation (Selling Value)'}
             </p>
-            <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
-              {formatUSD(stats.totalSellingUsd)}
-            </p>
-            <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-              ({formatLBP(stats.totalSellingUsd * usdToLbpRate)})
+            <p className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
+              {formatLBP(Math.round(stats.totalSellingUsd * usdToLbpRate))}
             </p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center font-bold text-lg">
@@ -303,11 +292,8 @@ export const ProductsPage: React.FC = () => {
               <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
                 {language === 'ar' ? 'الربح الإجمالي المتوقع' : 'Potential Gross Profit'}
               </p>
-              <p className="text-xl font-black text-blue-600 dark:text-blue-400 font-mono mt-0.5">
-                {formatUSD(stats.potentialProfitUsd)}
-              </p>
-              <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-                ({formatLBP(stats.potentialProfitUsd * usdToLbpRate)})
+              <p className="text-lg font-black text-blue-600 dark:text-blue-400 font-mono mt-0.5">
+                {formatLBP(Math.round(stats.potentialProfitUsd * usdToLbpRate))}
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center font-bold text-lg">

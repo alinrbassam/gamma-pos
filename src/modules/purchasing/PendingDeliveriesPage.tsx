@@ -8,10 +8,14 @@ import { Badge } from '@components/ui/Badge';
 import { PurchaseOrderEntity } from '@shared/types';
 import { Clock, Truck } from 'lucide-react';
 import { formatDate } from '@utils/date';
+import { formatLBP } from '@renderer/utils/currency';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 
 export const PendingDeliveriesPage: React.FC = () => {
   const navigate = useNavigate();
   const { orders, loadOrders } = usePurchasingStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const rate = usdToLbpRate || 89500;
 
   useEffect(() => {
     loadOrders('', 'Ordered');
@@ -46,7 +50,7 @@ export const PendingDeliveriesPage: React.FC = () => {
     {
       key: 'grand_total',
       header: 'Value',
-      render: (po) => <span className="font-bold">${po.grand_total.toFixed(2)}</span>,
+      render: (po) => <span className="font-bold font-mono">{formatLBP(Math.round((po.grand_total || 0) * rate))}</span>,
     },
     {
       key: 'status',

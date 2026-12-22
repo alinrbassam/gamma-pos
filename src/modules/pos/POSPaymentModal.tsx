@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Button } from '@components/ui/Button';
 import { useLanguageStore } from '../../renderer/stores/useLanguageStore';
 import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
-import { formatUSD, formatLBP } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
 import {
   Banknote,
   CheckCircle2,
@@ -67,15 +67,12 @@ export const POSPaymentModal: React.FC<Props> = ({
     return digits ? Number(digits) : 0;
   };
 
-  // Split Cash state (USD and LBP)
-  const [paidUsd, setPaidUsd] = useState<string>('');
+  // Cash state (LBP only)
   const [paidLbp, setPaidLbp] = useState<string>('');
-  const [preferredChangeCurrency, setPreferredChangeCurrency] = useState<'LBP' | 'USD'>('LBP');
 
-  // Borrow / Credit state (Supports down payments in USD, LBP, or both)
+  // Borrow / Credit state (LBP only)
   const [borrowerName, setBorrowerName] = useState('');
   const [borrowerPhone, setBorrowerPhone] = useState('');
-  const [downPaymentUsd, setDownPaymentUsd] = useState<string>('');
   const [downPaymentLbp, setDownPaymentLbp] = useState<string>('');
   const [dueDate, setDueDate] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
@@ -86,18 +83,15 @@ export const POSPaymentModal: React.FC<Props> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveTab('cash');
-      setPaidUsd(grandTotal > 0 ? grandTotal.toFixed(2) : '0');
-      setPaidLbp('');
-      setPreferredChangeCurrency('LBP');
+      setPaidLbp(grandTotalLbp > 0 ? formatWithCommas(grandTotalLbp) : '');
       setBorrowerName('');
       setBorrowerPhone('');
-      setDownPaymentUsd('');
       setDownPaymentLbp('');
       setDueDate('');
       setNotes('');
       setValidationError(null);
     }
-  }, [isOpen, grandTotal]);
+  }, [isOpen, grandTotalLbp]);
 
   // Keyboard shortcut to close on Escape
   useEffect(() => {
@@ -114,28 +108,19 @@ export const POSPaymentModal: React.FC<Props> = ({
 
   if (!isOpen) return null;
 
-  // Real-time calculations
-  const numPaidUsd = parseFloat(paidUsd) || 0;
+  // Real-time calculations (LBP only)
   const numPaidLbp = parseCommas(paidLbp);
+  const totalPaidUsdEquivalent = numPaidLbp / usdToLbpRate;
+  const remainingLbp = Math.max(0, grandTotalLbp - numPaidLbp);
+  const changeLbp = Math.max(0, numPaidLbp - grandTotalLbp);
 
-  // Total paid in USD and LBP equivalents
-  const totalPaidUsdEquivalent = numPaidUsd + (numPaidLbp / usdToLbpRate);
-  const totalPaidLbpEquivalent = numPaidLbp + Math.round(numPaidUsd * usdToLbpRate);
+  const isFullyPaid = numPaidLbp >= grandTotalLbp;
 
-  const remainingLbp = Math.max(0, grandTotalLbp - totalPaidLbpEquivalent);
-  const remainingUsd = Math.max(0, remainingLbp > 0 ? remainingLbp / usdToLbpRate : 0);
-
-  const changeLbp = Math.max(0, totalPaidLbpEquivalent - grandTotalLbp);
-  const changeUsd = Math.max(0, changeLbp > 0 ? changeLbp / usdToLbpRate : 0);
-
-  const isFullyPaid = totalPaidLbpEquivalent >= grandTotalLbp - 100 || totalPaidUsdEquivalent >= grandTotal - 0.009;
-
-  // Borrow down payment calculations
-  const parsedDownPaymentUsd = parseFloat(downPaymentUsd) || 0;
+  // Borrow down payment calculations (LBP only)
   const parsedDownPaymentLbp = parseCommas(downPaymentLbp);
-  const totalDownPaymentUsd = parsedDownPaymentUsd + (parsedDownPaymentLbp / usdToLbpRate);
-  const remainingDebt = Math.max(0, Math.round((grandTotal - totalDownPaymentUsd) * 100) / 100);
-  const remainingDebtLbp = Math.round(remainingDebt * usdToLbpRate);
+  const totalDownPaymentUsd = parsedDownPaymentLbp / usdToLbpRate;
+  const remainingDebtLbp = Math.max(0, grandTotalLbp - parsedDownPaymentLbp);
+  const remainingDebt = remainingDebtLbp / usdToLbpRate;
 
   const handlePayCash = () => {
     if (!isFullyPaid) {
@@ -159,9 +144,9 @@ export const POSPaymentModal: React.FC<Props> = ({
       totalPaidUsdEquivalent,
       undefined,
       {
-        paidUsd: numPaidUsd,
+        paidUsd: 0,
         paidLbp: numPaidLbp,
-        changeUsd: Math.round(changeUsd * 100) / 100,
+        changeUsd: 0,
         changeLbp,
         exchangeRate: usdToLbpRate,
       },
@@ -178,7 +163,7 @@ export const POSPaymentModal: React.FC<Props> = ({
       return;
     }
 
-    if (totalDownPaymentUsd > grandTotal + 0.01) {
+    if (parsedDownPaymentLbp > grandTotalLbp) {
       setValidationError(
         language === 'ar'
           ? 'المبلغ المدفوع مقدماً لا يمكن أن يتجاوز الإجمالي'
@@ -187,21 +172,21 @@ export const POSPaymentModal: React.FC<Props> = ({
       return;
     }
 
-    const effectiveDownPaymentUsd = Math.round(totalDownPaymentUsd * 100) / 100;
+    const effectiveDownPaymentUsd = totalDownPaymentUsd;
 
     const payments: {
       paymentMethod: string;
       amount: number;
     }[] = [];
 
-    if (effectiveDownPaymentUsd > 0) {
+    if (parsedDownPaymentLbp > 0) {
       payments.push({
         paymentMethod: 'Cash',
         amount: effectiveDownPaymentUsd,
       });
     }
 
-    if (remainingDebt > 0 || effectiveDownPaymentUsd === 0) {
+    if (remainingDebtLbp > 0 || parsedDownPaymentLbp === 0) {
       payments.push({
         paymentMethod: 'Borrow',
         amount: remainingDebt,
@@ -218,7 +203,7 @@ export const POSPaymentModal: React.FC<Props> = ({
         notes: notes.trim() || undefined,
       },
       {
-        paidUsd: parsedDownPaymentUsd,
+        paidUsd: 0,
         paidLbp: parsedDownPaymentLbp,
         changeUsd: 0,
         changeLbp: 0,
@@ -244,10 +229,10 @@ export const POSPaymentModal: React.FC<Props> = ({
             </div>
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
-                {language === 'ar' ? 'إتمام الدفع والدفع المجزأ' : 'Complete Payment & Split Currency'}
+                {language === 'ar' ? 'إتمام الدفع بالليرة اللبنانية' : 'Complete Payment (LBP)'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                1 USD = {usdToLbpRate.toLocaleString('en-US')} L.L
+                {language === 'ar' ? 'الدفع نقداً بالليرة اللبنانية أو تسجيل كدين' : 'Pay cash in Lebanese Pounds or record on credit'}
               </p>
             </div>
           </div>
@@ -274,7 +259,7 @@ export const POSPaymentModal: React.FC<Props> = ({
             }`}
           >
             <Banknote className="h-4 w-4" />
-            <span>{language === 'ar' ? 'دفع نقدي / مجزأ ($ + ل.ل)' : 'Cash / Split Payment ($ + L.L)'}</span>
+            <span>{language === 'ar' ? 'دفع نقدي (ل.ل)' : 'Cash Payment (L.L)'}</span>
           </button>
 
           <button
@@ -294,133 +279,70 @@ export const POSPaymentModal: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* Total Amount Due Banner (Dual Currency) */}
+        {/* Total Amount Due Banner (LBP Only) */}
         <div className="p-4 bg-[#C83818]/10 dark:bg-[#C83818]/15 rounded-2xl border border-[#C83818]/30 flex justify-between items-center">
           <div>
             <span className="text-[11px] text-[#C83818] dark:text-[#DF7E63] font-bold uppercase tracking-wider block">
               {language === 'ar' ? 'المبلغ الإجمالي المطلوب:' : 'Total Amount Due:'}
             </span>
             <div className="text-2xl sm:text-3xl font-black text-[#C83818] dark:text-[#DF7E63] font-mono tracking-tight">
-              {formatUSD(grandTotal)}
-            </div>
-          </div>
-          <div className="text-right">
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block">
-              {language === 'ar' ? 'بالليرة اللبنانية:' : 'Equivalent in LBP:'}
-            </span>
-            <div className="text-lg sm:text-xl font-black text-slate-800 dark:text-slate-200 font-mono">
               {formatLBP(grandTotalLbp)}
             </div>
           </div>
         </div>
 
-        {/* CASH / SPLIT PAYMENT TAB */}
+        {/* CASH PAYMENT TAB */}
         {activeTab === 'cash' && (
           <div className="space-y-4 bg-slate-50 dark:bg-[#1A1C21]/50 p-4 rounded-2xl border border-slate-200 dark:border-[#282C35]">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* USD Paid Input */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {language === 'ar' ? 'المدفوع بالدولار ($):' : 'Paid in USD ($):'}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 font-bold text-base">
-                    $
-                  </div>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={paidUsd}
-                    onChange={(e) => {
-                      setPaidUsd(e.target.value);
-                      setValidationError(null);
-                    }}
-                    placeholder="0.00"
-                    className="w-full pl-8 pr-3 py-2.5 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-lg font-black text-slate-900 dark:text-slate-100 font-mono focus:ring-2 focus:ring-[#C83818] focus:outline-none"
-                  />
-                </div>
-                {/* Quick exact USD button */}
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaidUsd(grandTotal.toFixed(2));
-                      setPaidLbp('');
-                    }}
-                    className="px-2 py-1 bg-white dark:bg-[#0E0F12] border border-slate-200 dark:border-[#282C35] hover:bg-[#C83818]/10 text-[11px] font-bold text-[#C83818] dark:text-[#DF7E63] rounded-lg transition-colors"
-                  >
-                    Exact ${grandTotal.toFixed(2)}
-                  </button>
-                  {[5, 10, 20, 50, 100]
-                    .filter((v) => v >= grandTotal)
-                    .slice(0, 3)
-                    .map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => {
-                          setPaidUsd(v.toString());
-                          setPaidLbp('');
-                        }}
-                        className="px-2 py-1 bg-white dark:bg-[#0E0F12] border border-slate-200 dark:border-[#282C35] hover:bg-slate-100 dark:hover:bg-[#282C35] text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-lg transition-colors"
-                      >
-                        ${v}
-                      </button>
-                    ))}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                {language === 'ar' ? 'المبلغ المدفوع بالليرة اللبنانية (L.L):' : 'Amount Paid in LBP (L.L):'}
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={paidLbp}
+                  onChange={(e) => {
+                    setPaidLbp(formatWithCommas(e.target.value));
+                    setValidationError(null);
+                  }}
+                  placeholder="0"
+                  autoFocus
+                  className="w-full px-3 pr-14 py-3 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-xl font-black text-slate-900 dark:text-slate-100 font-mono focus:ring-2 focus:ring-[#C83818] focus:outline-none"
+                />
+                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">
+                  L.L
                 </div>
               </div>
-
-              {/* LBP Paid Input */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {language === 'ar' ? 'المدفوع بالليرة اللبنانية (L.L):' : 'Paid in LBP (L.L):'}
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={paidLbp}
-                    onChange={(e) => {
-                      setPaidLbp(formatWithCommas(e.target.value));
-                      setValidationError(null);
-                    }}
-                    placeholder="0"
-                    className="w-full px-3 pr-12 py-2.5 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-lg font-black text-slate-900 dark:text-slate-100 font-mono focus:ring-2 focus:ring-[#C83818] focus:outline-none"
-                  />
-                  <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs font-semibold">
-                    L.L
-                  </div>
-                </div>
-                {/* Quick exact LBP button */}
-                <div className="flex gap-1 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaidLbp(formatWithCommas(grandTotalLbp));
-                      setPaidUsd('');
-                    }}
-                    className="px-2 py-1 bg-white dark:bg-[#0E0F12] border border-slate-200 dark:border-[#282C35] hover:bg-[#C83818]/10 text-[11px] font-bold text-[#C83818] dark:text-[#DF7E63] rounded-lg transition-colors"
-                  >
-                    Exact {formatLBP(grandTotalLbp)}
-                  </button>
-                  {[100000, 250000, 500000, 1000000]
-                    .filter((v) => v >= grandTotalLbp)
-                    .slice(0, 2)
-                    .map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => {
-                          setPaidLbp(formatWithCommas(v));
-                          setPaidUsd('');
-                        }}
-                        className="px-2 py-1 bg-white dark:bg-[#0E0F12] border border-slate-200 dark:border-[#282C35] hover:bg-slate-100 dark:hover:bg-[#282C35] text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-lg transition-colors"
-                      >
-                        {formatLBP(v)}
-                      </button>
-                    ))}
-                </div>
+              {/* Quick exact LBP buttons */}
+              <div className="flex gap-1.5 flex-wrap pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaidLbp(formatWithCommas(grandTotalLbp));
+                    setValidationError(null);
+                  }}
+                  className="px-2.5 py-1 bg-white dark:bg-[#0E0F12] border border-slate-200 dark:border-[#282C35] hover:bg-[#C83818]/10 text-[11px] font-bold text-[#C83818] dark:text-[#DF7E63] rounded-lg transition-colors"
+                >
+                  {language === 'ar' ? `بالضبط ${formatLBP(grandTotalLbp)}` : `Exact ${formatLBP(grandTotalLbp)}`}
+                </button>
+                {[100000, 250000, 500000, 1000000, 2000000, 5000000]
+                  .filter((v) => v >= grandTotalLbp)
+                  .slice(0, 4)
+                  .map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => {
+                        setPaidLbp(formatWithCommas(v));
+                        setValidationError(null);
+                      }}
+                      className="px-2.5 py-1 bg-white dark:bg-[#0E0F12] border border-slate-200 dark:border-[#282C35] hover:bg-slate-100 dark:hover:bg-[#282C35] text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-lg transition-colors"
+                    >
+                      {formatLBP(v)}
+                    </button>
+                  ))}
               </div>
             </div>
 
@@ -434,28 +356,18 @@ export const POSPaymentModal: React.FC<Props> = ({
                       <span className="text-xs font-bold text-amber-800 dark:text-amber-300 block">
                         {language === 'ar' ? 'المتبقي للدفع:' : 'Remaining to Pay:'}
                       </span>
-                      <span className="text-xs text-amber-700 dark:text-amber-400">
-                        {formatUSD(remainingUsd)} / {formatLBP(remainingLbp)}
+                      <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">
+                        {formatLBP(remainingLbp)}
                       </span>
                     </div>
                   </div>
-                  {/* Fill Remaining in LBP / USD button */}
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setPaidUsd((numPaidUsd + remainingUsd).toFixed(2))}
-                      className="px-2 py-1 bg-white dark:bg-[#0E0F12] border border-amber-300 dark:border-amber-700 rounded-lg text-[10px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
-                    >
-                      + Fill USD
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaidLbp(formatWithCommas(numPaidLbp + remainingLbp))}
-                      className="px-2 py-1 bg-white dark:bg-[#0E0F12] border border-amber-300 dark:border-amber-700 rounded-lg text-[10px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
-                    >
-                      + Fill LBP
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPaidLbp(formatWithCommas(numPaidLbp + remainingLbp))}
+                    className="px-2.5 py-1 bg-white dark:bg-[#0E0F12] border border-amber-300 dark:border-amber-700 rounded-lg text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
+                  >
+                    {language === 'ar' ? '+ إكمال المبلغ' : '+ Fill Remaining'}
+                  </button>
                 </div>
               ) : (
                 <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl border border-emerald-200 dark:border-emerald-800/60 space-y-2">
@@ -463,7 +375,7 @@ export const POSPaymentModal: React.FC<Props> = ({
                     <div className="flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                        {changeUsd > 0.001
+                        {changeLbp > 0
                           ? language === 'ar'
                             ? 'الفاتورة مغطاة بالكامل - الباقي للزبون:'
                             : 'Order Covered - Change Due:'
@@ -472,43 +384,17 @@ export const POSPaymentModal: React.FC<Props> = ({
                           : 'Order Fully Paid Exactly'}
                       </span>
                     </div>
-                    {changeUsd > 0.001 && (
-                      <div className="flex items-center bg-white dark:bg-[#0E0F12] rounded-lg p-0.5 border border-emerald-200 dark:border-emerald-800 text-[10px]">
-                        <button
-                          type="button"
-                          onClick={() => setPreferredChangeCurrency('LBP')}
-                          className={`px-2 py-0.5 rounded font-bold transition-colors ${
-                            preferredChangeCurrency === 'LBP'
-                              ? 'bg-[#C83818] text-white'
-                              : 'text-slate-600 dark:text-slate-400'
-                          }`}
-                        >
-                          Change in LBP
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPreferredChangeCurrency('USD')}
-                          className={`px-2 py-0.5 rounded font-bold transition-colors ${
-                            preferredChangeCurrency === 'USD'
-                              ? 'bg-[#C83818] text-white'
-                              : 'text-slate-600 dark:text-slate-400'
-                          }`}
-                        >
-                          Change in USD
-                        </button>
-                      </div>
-                    )}
                   </div>
 
-                  {changeUsd > 0.001 && (
+                  {changeLbp > 0 && (
                     <div className="flex items-baseline justify-between pt-1 border-t border-emerald-200/60 dark:border-emerald-800/40">
                       <span className="text-xs text-slate-600 dark:text-slate-400">
-                        {preferredChangeCurrency === 'LBP'
-                          ? `Return ${formatLBP(changeLbp)} to customer`
-                          : `Return ${formatUSD(changeUsd)} to customer`}
+                        {language === 'ar'
+                          ? `إرجاع ${formatLBP(changeLbp)} للزبون`
+                          : `Return ${formatLBP(changeLbp)} to customer`}
                       </span>
                       <span className="text-lg font-black text-emerald-700 dark:text-emerald-300 font-mono">
-                        {preferredChangeCurrency === 'LBP' ? formatLBP(changeLbp) : formatUSD(changeUsd)}
+                        {formatLBP(changeLbp)}
                       </span>
                     </div>
                   )}
@@ -536,8 +422,8 @@ export const POSPaymentModal: React.FC<Props> = ({
               <CheckCircle2 className="h-5 w-5 mr-2 rtl:mr-0 rtl:ml-2" />
               <span>
                 {language === 'ar'
-                  ? `تأكيد الدفع (${formatUSD(grandTotal)})`
-                  : `Confirm Payment (${formatUSD(grandTotal)})`}
+                  ? `تأكيد الدفع (${formatLBP(grandTotalLbp)})`
+                  : `Confirm Payment (${formatLBP(grandTotalLbp)})`}
               </span>
             </Button>
           </div>
@@ -580,50 +466,25 @@ export const POSPaymentModal: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Dual Currency Down Payment: USD and LBP */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ar' ? 'دفعة أولى بالدولار ($):' : 'Down Payment in USD ($):'}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 font-bold text-sm">
-                    $
-                  </div>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={downPaymentUsd}
-                    onChange={(e) => {
-                      setDownPaymentUsd(e.target.value);
-                      setValidationError(null);
-                    }}
-                    placeholder="0.00"
-                    className="w-full pl-7 pr-3 py-2 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-xs font-bold font-mono focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ar' ? 'دفعة أولى بالليرة (L.L):' : 'Down Payment in LBP (L.L):'}
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={downPaymentLbp}
-                    onChange={(e) => {
-                      setDownPaymentLbp(formatWithCommas(e.target.value));
-                      setValidationError(null);
-                    }}
-                    placeholder="0"
-                    className="w-full px-3 pr-10 py-2 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-xs font-bold font-mono focus:outline-none focus:border-amber-500"
-                  />
-                  <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400 text-[11px] font-semibold">
-                    L.L
-                  </div>
+            {/* Down Payment in LBP */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {language === 'ar' ? 'دفعة أولى بالليرة اللبنانية (L.L):' : 'Down Payment in LBP (L.L):'}
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={downPaymentLbp}
+                  onChange={(e) => {
+                    setDownPaymentLbp(formatWithCommas(e.target.value));
+                    setValidationError(null);
+                  }}
+                  placeholder="0"
+                  className="w-full px-3 pr-10 py-2 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-xs font-bold font-mono focus:outline-none focus:border-amber-500"
+                />
+                <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400 text-[11px] font-semibold">
+                  L.L
                 </div>
               </div>
             </div>
@@ -646,11 +507,10 @@ export const POSPaymentModal: React.FC<Props> = ({
                   +{formatLBP(val)}
                 </button>
               ))}
-              {(downPaymentUsd || downPaymentLbp) && (
+              {downPaymentLbp && (
                 <button
                   type="button"
                   onClick={() => {
-                    setDownPaymentUsd('');
                     setDownPaymentLbp('');
                     setValidationError(null);
                   }}
@@ -696,20 +556,15 @@ export const POSPaymentModal: React.FC<Props> = ({
                 <span className="font-bold text-amber-800 dark:text-amber-300 block">
                   {language === 'ar' ? 'المبلغ المتبقي كدين في الذمة:' : 'Remaining Debt / Credit:'}
                 </span>
-                {totalDownPaymentUsd > 0 && (
+                {parsedDownPaymentLbp > 0 && (
                   <span className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold block mt-0.5">
                     {language === 'ar' ? 'الدفعة الأولى: ' : 'Down Payment: '}
-                    {parsedDownPaymentUsd > 0 && formatUSD(parsedDownPaymentUsd)}
-                    {parsedDownPaymentUsd > 0 && parsedDownPaymentLbp > 0 ? ' + ' : ''}
-                    {parsedDownPaymentLbp > 0 && formatLBP(parsedDownPaymentLbp)}
+                    {formatLBP(parsedDownPaymentLbp)}
                   </span>
                 )}
               </div>
               <div className="text-right">
                 <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-base sm:text-lg block">
-                  {formatUSD(remainingDebt)}
-                </span>
-                <span className="font-mono font-bold text-slate-500 dark:text-slate-400 text-xs">
                   {formatLBP(remainingDebtLbp)}
                 </span>
               </div>

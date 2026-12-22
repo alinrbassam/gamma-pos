@@ -4,7 +4,8 @@ import { Button } from '@components/ui/Button';
 import { Card } from '@components/ui/Card';
 import { Clock, Play } from 'lucide-react';
 import { formatDateTime } from '@utils/date';
-import { formatCurrency } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
+import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 
 interface Props {
   isOpen: boolean;
@@ -14,6 +15,7 @@ interface Props {
 
 export const POSHoldResumeModal: React.FC<Props> = ({ isOpen, onClose, onSelect }) => {
   const { suspendedSales, loadSuspendedSales } = usePOSStore();
+  const { usdToLbpRate } = useExchangeRateStore();
 
   useEffect(() => {
     if (isOpen) {
@@ -49,7 +51,7 @@ export const POSHoldResumeModal: React.FC<Props> = ({ isOpen, onClose, onSelect 
                   {sale.reference_name}
                 </span>
                 <span className="text-[10px] text-slate-400">
-                  {formatDateTime(sale.created_at)} • Total: {formatCurrency(sale.grand_total)}
+                  {formatDateTime(sale.created_at)} • Total: {formatLBP(Math.round((sale.grand_total || 0) * (usdToLbpRate || 89500)))}
                 </span>
                 {sale.notes && (
                   <p className="text-[10px] text-slate-500 italic mt-0.5">{sale.notes}</p>

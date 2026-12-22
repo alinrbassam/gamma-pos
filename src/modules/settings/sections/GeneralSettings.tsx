@@ -18,7 +18,7 @@ export const GeneralSettings: React.FC = () => {
     address: '',
     city: '',
     country: '',
-    currency: 'USD',
+    currency: 'LBP',
     timezone: 'UTC',
     dateFormat: 'DD-MM-YYYY',
     timeFormat: '24h',
@@ -35,6 +35,7 @@ export const GeneralSettings: React.FC = () => {
           setFormData((prev) => ({
             ...prev,
             ...data,
+            currency: 'LBP',
             name: data.name || cfg?.businessName || prev.name,
           }));
         }
@@ -116,8 +117,8 @@ export const GeneralSettings: React.FC = () => {
         />
         <Input
           label={language === 'ar' ? 'العملة الأساسية' : 'Base Currency'}
-          value={formData.currency}
-          onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
+          value="LBP (L.L)"
+          readOnly
         />
       </div>
 

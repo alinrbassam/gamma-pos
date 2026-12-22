@@ -21,12 +21,14 @@ export class PurchaseOrderService {
     let itemDiscountTotal = 0;
     let taxSubtotal = 0;
 
+    const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
+
     const items = input.items.map((item) => {
-      const lineSubtotal = Math.round(item.orderedQty * item.unitCost * 100) / 100;
-      const lineDiscount = Math.round(item.discount * 100) / 100;
+      const lineSubtotal = round6(item.orderedQty * item.unitCost);
+      const lineDiscount = round6(item.discount);
       const taxableAmount = Math.max(0, lineSubtotal - lineDiscount);
-      const taxAmount = Math.round(taxableAmount * (item.taxRate / 100) * 100) / 100;
-      const lineTotal = Math.round((taxableAmount + taxAmount) * 100) / 100;
+      const taxAmount = round6(taxableAmount * (item.taxRate / 100));
+      const lineTotal = round6(taxableAmount + taxAmount);
 
       subtotal += lineSubtotal;
       itemDiscountTotal += lineDiscount;
@@ -40,17 +42,16 @@ export class PurchaseOrderService {
       };
     });
 
-    subtotal = Math.round(subtotal * 100) / 100;
-    itemDiscountTotal = Math.round(itemDiscountTotal * 100) / 100;
-    const orderDiscount = Math.round(input.orderDiscount * 100) / 100;
-    taxSubtotal = Math.round(taxSubtotal * 100) / 100;
-    const shipping = Math.round(input.shippingCost * 100) / 100;
-    const additional = Math.round(input.additionalCharges * 100) / 100;
+    subtotal = round6(subtotal);
+    itemDiscountTotal = round6(itemDiscountTotal);
+    const orderDiscount = round6(input.orderDiscount);
+    taxSubtotal = round6(taxSubtotal);
+    const shipping = round6(input.shippingCost);
+    const additional = round6(input.additionalCharges);
 
-    const grandTotal =
-      Math.round(
-        (subtotal - itemDiscountTotal - orderDiscount + taxSubtotal + shipping + additional) * 100,
-      ) / 100;
+    const grandTotal = round6(
+      subtotal - itemDiscountTotal - orderDiscount + taxSubtotal + shipping + additional,
+    );
 
     return {
       subtotal,

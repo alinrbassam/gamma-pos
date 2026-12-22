@@ -249,48 +249,172 @@ export function ensureCafeteriaAndPlaystationColumns(db: Database.Database): voi
 }
 
 export function reconcileLbpProductPrices(db: Database.Database): void {
+  let rate = 90000;
   try {
     const rateRow = db.prepare("SELECT value FROM business_settings WHERE key = 'usd_to_lbp_rate'").get() as { value?: string } | undefined;
-    const rate = rateRow?.value ? parseFloat(rateRow.value) : 90000;
+    rate = rateRow?.value ? parseFloat(rateRow.value) : 90000;
     if (!rate || rate <= 0) return;
+  } catch {
+    return;
+  }
 
-    const products = db.prepare('SELECT id, selling_price, purchase_cost FROM products WHERE is_active = 1').all() as Array<{
+  const healLbp = (valUsd: number, saleRate: number): number | null => {
+    if (!valUsd || valUsd <= 0) return null;
+    const rawLbp = valUsd * saleRate;
+    const roundedThousand = Math.round(rawLbp / 1000) * 1000;
+    const diff = Math.abs(rawLbp - roundedThousand);
+    if (diff > 0.01 && diff <= 500 && rawLbp >= 1000) {
+      return Math.round((roundedThousand / saleRate) * 1e6) / 1e6;
+    }
+    return null;
+  };
+
+  // 1. Heal product selling_price, purchase_cost, and avg_cost
+  try {
+    const products = db
+      .prepare('SELECT id, selling_price, purchase_cost, avg_cost FROM products WHERE is_active = 1')
+      .all() as Array<{
       id: string;
       selling_price: number;
       purchase_cost: number;
+      avg_cost: number;
     }>;
 
-    const updateStmt = db.prepare('UPDATE products SET selling_price = ?, purchase_cost = ? WHERE id = ?');
+    const updateStmt = db.prepare(
+      'UPDATE products SET selling_price = ?, purchase_cost = ?, avg_cost = ? WHERE id = ?',
+    );
 
     for (const p of products) {
-      let changed = false;
-      let newSellingPrice = p.selling_price;
-      let newPurchaseCost = p.purchase_cost;
+      const healedSell = healLbp(p.selling_price, rate);
+      const healedCost = healLbp(p.purchase_cost, rate);
+      const healedAvg = healLbp(p.avg_cost, rate);
 
-      if (p.selling_price > 0) {
-        const rawLbp = p.selling_price * rate;
-        const roundedThousand = Math.round(rawLbp / 1000) * 1000;
-        const diff = Math.abs(rawLbp - roundedThousand);
-        if (diff > 0.001 && diff <= 450) {
-          newSellingPrice = roundedThousand / rate;
-          changed = true;
-        }
-      }
-
-      if (p.purchase_cost > 0) {
-        const rawCostLbp = p.purchase_cost * rate;
-        const roundedCostThousand = Math.round(rawCostLbp / 1000) * 1000;
-        const diffCost = Math.abs(rawCostLbp - roundedCostThousand);
-        if (diffCost > 0.001 && diffCost <= 450) {
-          newPurchaseCost = roundedCostThousand / rate;
-          changed = true;
-        }
-      }
-
-      if (changed) {
-        updateStmt.run(newSellingPrice, newPurchaseCost, p.id);
+      if (healedSell !== null || healedCost !== null || healedAvg !== null) {
+        updateStmt.run(
+          healedSell ?? p.selling_price,
+          healedCost ?? p.purchase_cost,
+          healedAvg ?? healedCost ?? p.avg_cost,
+          p.id,
+        );
       }
     }
+  } catch {
+    // ignore
+  }
+
+  // 2. Heal legacy sales_orders truncated by old 2-decimal USD rounding
+  try {
+    const salesRows = db
+      .prepare('SELECT id, subtotal, grand_total, paid_amount, exchange_rate FROM sales_orders')
+      .all() as Array<{
+      id: string;
+      subtotal: number;
+      grand_total: number;
+      paid_amount: number;
+      exchange_rate?: number;
+    }>;
+
+    const updateSaleStmt = db.prepare(
+      'UPDATE sales_orders SET subtotal = ?, grand_total = ?, paid_amount = ? WHERE id = ?',
+    );
+    for (const s of salesRows) {
+      const saleRate = s.exchange_rate && s.exchange_rate > 0 ? s.exchange_rate : rate;
+      const healedSub = healLbp(s.subtotal, saleRate);
+      const healedGrand = healLbp(s.grand_total, saleRate);
+      const healedPaid = healLbp(s.paid_amount, saleRate);
+      if (healedSub !== null || healedGrand !== null || healedPaid !== null) {
+        updateSaleStmt.run(
+          healedSub ?? s.subtotal,
+          healedGrand ?? s.grand_total,
+          healedPaid ?? s.paid_amount,
+          s.id,
+        );
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 3. Heal legacy sales_order_items (unit_price & line_total)
+  try {
+    const saleItemRows = db
+      .prepare(
+        `SELECT i.id, i.unit_price, i.line_total, s.exchange_rate
+         FROM sales_order_items i
+         JOIN sales_orders s ON i.sale_id = s.id`,
+      )
+      .all() as Array<{ id: string; unit_price: number; line_total: number; exchange_rate?: number }>;
+
+    const updateSaleItemStmt = db.prepare(
+      'UPDATE sales_order_items SET unit_price = ?, line_total = ? WHERE id = ?',
+    );
+    for (const it of saleItemRows) {
+      const saleRate = it.exchange_rate && it.exchange_rate > 0 ? it.exchange_rate : rate;
+      const healedUnit = healLbp(it.unit_price, saleRate);
+      const healedLine = healLbp(it.line_total, saleRate);
+      if (healedUnit !== null || healedLine !== null) {
+        updateSaleItemStmt.run(healedUnit ?? it.unit_price, healedLine ?? it.line_total, it.id);
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 4. Heal active playstation_session_items
+  try {
+    const psItemRows = db
+      .prepare('SELECT id, unit_price_usd, line_total_usd FROM playstation_session_items')
+      .all() as Array<{ id: string; unit_price_usd: number; line_total_usd: number }>;
+    const updatePsItemStmt = db.prepare(
+      'UPDATE playstation_session_items SET unit_price_usd = ?, line_total_usd = ? WHERE id = ?',
+    );
+    for (const it of psItemRows) {
+      const healedUnit = healLbp(it.unit_price_usd, rate);
+      const healedLine = healLbp(it.line_total_usd, rate);
+      if (healedUnit !== null || healedLine !== null) {
+        updatePsItemStmt.run(healedUnit ?? it.unit_price_usd, healedLine ?? it.line_total_usd, it.id);
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 5. Heal legacy expenses
+  try {
+    const expRows = db.prepare('SELECT id, amount FROM expenses').all() as Array<{
+      id: string;
+      amount: number;
+    }>;
+    const updateExpStmt = db.prepare('UPDATE expenses SET amount = ? WHERE id = ?');
+    for (const e of expRows) {
+      if (e.amount > 0 && e.amount < 10000) {
+        const healed = healLbp(e.amount, rate);
+        if (healed !== null) {
+          updateExpStmt.run(healed, e.id);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 6. Backfill missing cost_price on legacy Dine-In / PlayStation sales items
+  try {
+    db.prepare(`
+      UPDATE sales_order_items
+      SET cost_price = COALESCE(
+        (SELECT CASE WHEN p.avg_cost > 0 THEN p.avg_cost ELSE p.purchase_cost END
+         FROM products p
+         WHERE p.id = sales_order_items.product_id),
+        0
+      )
+      WHERE (cost_price IS NULL OR cost_price = 0)
+        AND EXISTS (
+          SELECT 1 FROM products p
+          WHERE p.id = sales_order_items.product_id
+            AND (p.avg_cost > 0 OR p.purchase_cost > 0)
+        )
+    `).run();
   } catch {
     // ignore
   }

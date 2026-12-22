@@ -7,6 +7,22 @@ import { Badge } from '@components/ui/Badge';
 import { RefreshCw, CheckCircle2, Download, Sparkles, ShieldCheck } from 'lucide-react';
 
 const VERSION_CHANGELOG: Record<string, { en: string[]; ar: string[] }> = {
+  '1.0.19': {
+    en: [
+      'Lebanese Pound (L.L.) Only System: Removed all USD ($) displays, inputs, and exchange rate prompts across POS, Tables, PlayStation, Inventory, Purchasing, Expenses, Debts, Closeout, and Reports.',
+      'Exact L.L. Precision & Auto-Healing: Upgraded internal math to 6-decimal precision and added automatic startup healing so products, old sales, and P&L never lose 100-500 L.L. to rounding.',
+      'Accurate Dine-In & PlayStation COGS: Dine-In tables and PlayStation checkouts now record exact product cost for Profit & Loss statements, with automatic backfill for existing sales.',
+      'Hookah Cost Tracking: Added Full Shisha Cost (L.L.) and Head Refill Cost (L.L.) in Hookah Settings for accurate shisha profit margins.',
+      'Modern Café 80mm Thermal Receipt: Full-width crisp black receipt template with inverted store header banner, framed order badge, 3-column item table, and zero-margin 80mm print layout.',
+    ],
+    ar: [
+      'نظام بالليرة اللبنانية (ل.ل) بالكامل: إزالة الدولار وسعر الصرف من جميع شاشات نقطة البيع والطاولات والبلايستيشن والمخزون والمشتريات والمصاريف والديون وتقفيل اليومية والتقارير.',
+      'دقة تامة بالليرة وتصحيح تلقائي: ترقية الحسابات الداخلية إلى 6 خانات عشرية مع تصحيح تلقائي عند التشغيل لمنع أي فارق تقريب (مثل 999,900 بدلاً من 1,000,000 ل.ل).',
+      'حساب دقيق لتكلفة البضاعة (COGS): تسجيل تكلفة الأصناف بدقة في فواتير الطاولات وصالة البلايستيشن مع تصحيح تلقائي للفواتير السابقة في تقرير الأرباح والخسائر.',
+      'تكلفة الأراكيل (الشيشة): إضافة حقول تكلفة الأركيلة الكاملة وتكلفة تغيير الراس بالليرة اللبنانية لحساب صافي أرباح الأراكيل بدقة.',
+      'تصميم فاتورة حرارية 80 مم عصري (Modern Café): ترويسة سوداء واضحة، شارة نوع الطلب، جدول أصناف من 3 أعمدة، وطباعة عريضة داكنة بدون هوامش زائدة.',
+    ],
+  },
   '1.0.18': {
     en: [
       'Daily Closeout & Z-Report (تقفيل اليومية والكاش): Comprehensive end-of-day register closing and 80mm thermal Z-report with cashier reconciliation.',

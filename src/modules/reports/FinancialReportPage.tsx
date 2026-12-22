@@ -7,13 +7,16 @@ import { Input } from '@components/ui/Input';
 import { Alert } from '@components/ui/Alert';
 import { Button } from '@components/ui/Button';
 import { Layers, Lock } from 'lucide-react';
-import { formatCurrency } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
+import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 
 export const FinancialReportPage: React.FC = () => {
   const { startDate, endDate, setDateRange, financialMetrics, loadFinancialReport, error } =
     useReportsStore();
   const { role, activeRoleMode, setManagerUnlockModalOpen } = useAuthStore();
   const { language } = useLanguageStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const fmtLbp = (usd: number) => formatLBP(Math.round((usd || 0) * (usdToLbpRate || 89500)));
 
   const isManagerOrOwner =
     activeRoleMode === 'manager' ||
@@ -99,7 +102,7 @@ export const FinancialReportPage: React.FC = () => {
             {language === 'ar' ? 'إجمالي الإيرادات (المبيعات)' : 'Total Revenue'}
           </span>
           <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
-            {formatCurrency(financialMetrics?.revenue || 0)}
+            {fmtLbp(financialMetrics?.revenue || 0)}
           </h3>
         </Card>
 
@@ -108,7 +111,7 @@ export const FinancialReportPage: React.FC = () => {
             {language === 'ar' ? 'تكلفة البضاعة المباعة (COGS)' : 'Cost of Goods Sold (COGS)'}
           </span>
           <h3 className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
-            {formatCurrency(financialMetrics?.cogs || 0)}
+            {fmtLbp(financialMetrics?.cogs || 0)}
           </h3>
         </Card>
 
@@ -117,7 +120,7 @@ export const FinancialReportPage: React.FC = () => {
             {language === 'ar' ? 'صافي الربح' : 'Net Profit'}
           </span>
           <h3 className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-            {formatCurrency(financialMetrics?.netProfit || 0)}
+            {fmtLbp(financialMetrics?.netProfit || 0)}
           </h3>
           <span className="text-[10px] text-slate-500">
             {language === 'ar' ? `الهامش: ${financialMetrics?.profitMarginPercent || 0}%` : `Margin: ${financialMetrics?.profitMarginPercent || 0}%`}
@@ -131,31 +134,31 @@ export const FinancialReportPage: React.FC = () => {
             <span className="font-semibold text-slate-700 dark:text-slate-300">
               {language === 'ar' ? 'إجمالي إيرادات المبيعات:' : 'Gross Sales Revenue:'}
             </span>
-            <span className="font-bold font-mono">{formatCurrency(financialMetrics?.revenue || 0)}</span>
+            <span className="font-bold font-mono">{fmtLbp(financialMetrics?.revenue || 0)}</span>
           </div>
 
           <div className="flex justify-between py-2 border-b border-slate-200 dark:border-slate-800">
             <span className="font-semibold text-slate-700 dark:text-slate-300">
               {language === 'ar' ? 'يطرح: تكلفة البضاعة المباعة (COGS):' : 'Less: Cost of Goods Sold (COGS):'}
             </span>
-            <span className="font-bold text-rose-500 font-mono">-{formatCurrency(financialMetrics?.cogs || 0)}</span>
+            <span className="font-bold text-rose-500 font-mono">-{fmtLbp(financialMetrics?.cogs || 0)}</span>
           </div>
 
           <div className="flex justify-between py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 px-2 rounded font-bold text-emerald-600">
             <span>{language === 'ar' ? 'إجمالي الربح (مجمل الربح):' : 'Gross Profit:'}</span>
-            <span className="font-mono">{formatCurrency(financialMetrics?.grossProfit || 0)}</span>
+            <span className="font-mono">{fmtLbp(financialMetrics?.grossProfit || 0)}</span>
           </div>
 
           <div className="flex justify-between py-2 border-b border-slate-200 dark:border-slate-800">
             <span className="font-semibold text-slate-700 dark:text-slate-300">
               {language === 'ar' ? 'يطرح: المصاريف التشغيلية (كهرباء، ماء، شحن، صيانة...):' : 'Less: Operating Expenses (Electricity, Water, Ice, etc.):'}
             </span>
-            <span className="font-bold text-rose-500 font-mono">-{formatCurrency(financialMetrics?.expenses || 0)}</span>
+            <span className="font-bold text-rose-500 font-mono">-{fmtLbp(financialMetrics?.expenses || 0)}</span>
           </div>
 
           <div className="flex justify-between py-3 border-t-2 border-slate-900 dark:border-slate-100 text-base font-black text-emerald-600">
             <span>{language === 'ar' ? 'صافي الربح التشغيلي:' : 'Net Operating Profit:'}</span>
-            <span className="font-mono">{formatCurrency(financialMetrics?.netProfit || 0)}</span>
+            <span className="font-mono">{fmtLbp(financialMetrics?.netProfit || 0)}</span>
           </div>
         </div>
       </Card>

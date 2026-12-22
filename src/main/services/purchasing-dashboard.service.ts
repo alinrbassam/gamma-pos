@@ -64,7 +64,7 @@ export class PurchasingDashboardService {
       awaitingApprovalCount: awaitingApproval,
       orderedCount: ordered,
       overdueCount: overdue,
-      monthlyPurchasesTotal: Math.round(totalThisMonth * 100) / 100,
+      monthlyPurchasesTotal: Math.round(totalThisMonth * 1e6) / 1e6,
       topSuppliers,
     };
   }

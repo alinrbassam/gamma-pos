@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { usePurchasingStore } from '@stores/usePurchasingStore';
 import { useProductStore } from '@stores/useProductStore';
 import { useAuthStore } from '@stores/useAuthStore';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 import { Card } from '@components/ui/Card';
 import { Input } from '@components/ui/Input';
 import { DatePicker } from '@components/ui/DatePicker';
@@ -13,6 +14,8 @@ export const PurchaseReturnsPage: React.FC = () => {
   const { createReturn, isLoading, error } = usePurchasingStore();
   const { suppliers, products, loadMetadata, loadProducts } = useProductStore();
   const { user } = useAuthStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const rate = usdToLbpRate || 89500;
 
   const [supplierId, setSupplierId] = useState('');
   const [returnDate, setReturnDate] = useState(new Date().toISOString().slice(0, 10));
@@ -57,7 +60,7 @@ export const PurchaseReturnsPage: React.FC = () => {
           productId,
           unitId: 'u-1',
           returnedQty,
-          unitCost,
+          unitCost: unitCost / rate,
           reason,
           stockDisposition: 'Remove from sellable stock',
         },
@@ -149,7 +152,7 @@ export const PurchaseReturnsPage: React.FC = () => {
                     key={p.id}
                     onClick={() => {
                       setProductId(p.id);
-                      setUnitCost(p.purchase_cost || 0);
+                      setUnitCost(Math.round((p.purchase_cost || 0) * rate));
                       setProductQuery(`${p.name_en} (${p.sku})`);
                     }}
                     className="p-3 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer border-b border-slate-100 dark:border-slate-800 text-xs"
@@ -171,9 +174,9 @@ export const PurchaseReturnsPage: React.FC = () => {
               required
             />
             <Input
-              label="Unit Cost ($ USD) *"
+              label="Unit Cost (L.L) *"
               type="number"
-              step="any"
+              step="1000"
               value={unitCost}
               onChange={(e) => setUnitCost(Number(e.target.value))}
               required

@@ -62,6 +62,6 @@ export function convertUsdToLbp(usdAmount: number, rate: number = DEFAULT_USD_TO
 
 export function convertLbpToUsd(lbpAmount: number, rate: number = DEFAULT_USD_TO_LBP_RATE): number {
   const safeRate = rate > 0 ? rate : DEFAULT_USD_TO_LBP_RATE;
-  return Math.round(((lbpAmount || 0) / safeRate) * 100) / 100;
+  return Math.round(((lbpAmount || 0) / safeRate) * 1e6) / 1e6;
 }
 

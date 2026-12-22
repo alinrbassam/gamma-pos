@@ -9,10 +9,14 @@ import { SearchBox } from '@components/ui/SearchBox';
 import { PurchaseOrderEntity } from '@shared/types';
 import { Plus, Eye, Truck } from 'lucide-react';
 import { formatDate } from '@utils/date';
+import { formatLBP } from '@renderer/utils/currency';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 
 export const PurchaseOrdersPage: React.FC = () => {
   const navigate = useNavigate();
   const { orders, loadOrders } = usePurchasingStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const rate = usdToLbpRate || 89500;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
@@ -46,8 +50,8 @@ export const PurchaseOrdersPage: React.FC = () => {
       key: 'grand_total',
       header: 'Total Value',
       render: (po) => (
-        <span className="font-black text-slate-900 dark:text-slate-100">
-          ${po.grand_total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+        <span className="font-black text-slate-900 dark:text-slate-100 font-mono">
+          {formatLBP(Math.round((po.grand_total || 0) * rate))}
         </span>
       ),
     },

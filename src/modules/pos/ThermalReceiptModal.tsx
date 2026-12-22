@@ -5,7 +5,7 @@ import { useConfigStore } from '../../renderer/stores/useConfigStore';
 import { Button } from '@components/ui/Button';
 import { Printer } from 'lucide-react';
 import { formatDateTime } from '@utils/date';
-import { formatUSD, formatLBP } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
 
 interface ExtendedSalesOrder extends SalesOrderEntity {
   items?: SalesOrderItemEntity[];
@@ -34,7 +34,7 @@ export const ThermalReceiptModal: React.FC<Props> = ({
   sale,
   businessName,
   businessAddress,
-  taxNumber = 'VAT-300998811',
+  taxNumber: _taxNumber = 'VAT-300998811',
 }) => {
   const { language } = useLanguageStore();
   const { config } = useConfigStore();
@@ -42,7 +42,8 @@ export const ThermalReceiptModal: React.FC<Props> = ({
   if (!isOpen || !sale) return null;
 
   const defaultStoreName = config?.businessName || (language === 'ar' ? 'غاما كافيه ولاونج' : 'Gamma Café & Lounge');
-  const defaultAddress = config?.address || (language === 'ar' ? 'الفرع الرئيسي' : 'Main Branch');
+  const defaultAddress = config?.address || '';
+  const storePhone = config?.phone || '';
 
   const storeTitle = businessName || defaultStoreName;
   const storeAddr = businessAddress || defaultAddress;
@@ -53,23 +54,30 @@ export const ThermalReceiptModal: React.FC<Props> = ({
     ? sale.items.reduce((acc, it) => acc + Math.round((it.quantity || 1) * (it.unit_price || 0) * rate), 0)
     : 0;
   const grandTotalLbp = itemsLbp > 0 ? itemsLbp : Math.round(grandTotalUsd * rate);
+  const totalQty = sale.items && sale.items.length > 0
+    ? sale.items.reduce((acc, it) => acc + (Number(it.quantity) || 0), 0)
+    : 0;
 
   const getOrderTypeLabel = () => {
     switch (sale.order_type) {
       case 'playstation':
         return language === 'ar'
-          ? `🎮 صالة ألعاب بلايستيشن (PS5) - ${sale.table_number || 'Console'}`
-          : `🎮 PlayStation 5 (PS5) - ${sale.table_number || 'Console'}`;
-      case 'dine_in':
+          ? `🎮 بلايستيشن 5 • ${sale.table_number || 'Console'}`
+          : `🎮 PS5 LOUNGE • ${sale.table_number || 'Console'}`;
+      case 'dine_in': {
+        const tbl = sale.table_number || '-';
+        const cleanTblEn = /^table\s+/i.test(tbl) ? tbl : `Table ${tbl}`;
+        const cleanTblAr = tbl.startsWith('طاولة') ? tbl : `طاولة ${tbl}`;
         return language === 'ar'
-          ? `صالة (Dine In) - طاولة ${sale.table_number || '-'}`
-          : `Dine In - Table ${sale.table_number || '-'}`;
+          ? `☕ صالة • ${cleanTblAr}`
+          : `☕ DINE IN • ${cleanTblEn.toUpperCase()}`;
+      }
       case 'takeaway':
-        return language === 'ar' ? 'سفري (Takeaway)' : 'Takeaway';
+        return language === 'ar' ? '🛍️ سفري (Takeaway)' : '🛍️ TAKEAWAY';
       case 'delivery':
-        return language === 'ar' ? 'توصيل (Delivery)' : 'Delivery';
+        return language === 'ar' ? '🛵 توصيل (Delivery)' : '🛵 DELIVERY';
       default:
-        return language === 'ar' ? 'صالة (Dine In)' : 'Dine In';
+        return language === 'ar' ? '☕ صالة (Dine In)' : '☕ DINE IN';
     }
   };
 
@@ -77,196 +85,190 @@ export const ThermalReceiptModal: React.FC<Props> = ({
     window.print();
   };
 
+  const paidTotalLbp = (sale.paid_lbp || 0) + Math.round((sale.paid_usd || 0) * rate);
+  const changeTotalLbp = (sale.change_lbp || 0) + Math.round((sale.change_usd || 0) * rate);
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
-        <div className="flex justify-between items-center pb-2 border-b border-slate-200">
+      <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 max-h-[94vh] flex flex-col">
+        <div className="flex justify-between items-center pb-2 border-b border-slate-200 shrink-0">
           <h2 className="text-sm font-bold text-slate-900">
-            {language === 'ar' ? 'معاينة إيصال الدفع الحراري (58 مم)' : 'Thermal Receipt Preview (58mm)'}
+            {language === 'ar' ? 'معاينة الإيصال الحراري (80 مم)' : 'Thermal Receipt Preview (80mm)'}
           </h2>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 font-bold">
             ✕
           </button>
         </div>
 
-        {/* 58mm Thermal Receipt Visual Preview */}
-        <div
-          id="thermal-receipt"
-          className="p-4 bg-white text-black font-mono text-[11px] leading-tight border border-slate-300 shadow-inner rounded-lg space-y-2.5"
-        >
-          {/* Header */}
-          <div className="text-center space-y-0.5">
-            <h3 className="font-black text-sm tracking-tight">{storeTitle}</h3>
-            {config?.receiptHeader && (
-              <p className="text-[10px] font-medium text-slate-800">{config.receiptHeader}</p>
-            )}
-            <p className="text-[10px] text-slate-600">{storeAddr}</p>
-            <p className="text-[10px] text-slate-600">VAT #: {taxNumber}</p>
-            <div className="border-b border-dashed border-slate-800 my-1" />
-          </div>
+        {/* Modern Café / Lounge 80mm Thermal Receipt */}
+        <div className="overflow-y-auto flex-1 pr-0.5">
+          <div
+            id="thermal-receipt"
+            className="p-4 bg-white text-black font-mono text-xs print:text-[13px] leading-snug border border-slate-300 shadow-inner rounded-xl space-y-3"
+          >
+            {/* 1. Inverted Black Header Banner */}
+            <div className="text-center space-y-1.5">
+              <div className="receipt-banner bg-black text-white py-2.5 px-3 rounded-lg print:rounded-none">
+                <h3 className="font-black text-lg print:text-[20px] tracking-wide uppercase leading-tight">
+                  {storeTitle}
+                </h3>
+              </div>
+              {config?.receiptHeader && (
+                <p className="text-xs print:text-[13px] font-bold text-black tracking-tight">
+                  {config.receiptHeader}
+                </p>
+              )}
+              {(storeAddr || storePhone) && (
+                <div className="text-[11px] print:text-[12px] font-semibold text-black space-y-0.5">
+                  {storeAddr && <p>{storeAddr}</p>}
+                  {storePhone && <p>Tel: {storePhone}</p>}
+                </div>
+              )}
+            </div>
 
-          {/* Invoice Meta */}
-          <div className="space-y-1 text-[10px]">
-            <div className="flex justify-between">
-              <span>{language === 'ar' ? 'رقم الإيصال:' : 'Receipt #:'}</span>
-              <span className="font-bold">{sale.invoice_number}</span>
+            {/* 2. Framed Order Type Badge */}
+            <div className="border-y-2 border-black py-1.5 text-center font-black text-xs print:text-[13px] tracking-wider">
+              {getOrderTypeLabel()}
             </div>
-            <div className="flex justify-between">
-              <span>{language === 'ar' ? 'التاريخ والوقت:' : 'Date:'}</span>
-              <span>{formatDateTime(sale.created_at || new Date())}</span>
-            </div>
-            <div className="flex justify-between font-bold bg-slate-100 p-1 rounded">
-              <span>{language === 'ar' ? 'نوع الطلب:' : 'Order Type:'}</span>
-              <span className="text-slate-900">{getOrderTypeLabel()}</span>
-            </div>
-            {sale.order_type === 'delivery' && sale.delivery_address && (
-              <div className="flex justify-between text-[9px] text-slate-700">
-                <span>{language === 'ar' ? 'عنوان التوصيل:' : 'Delivery Address:'}</span>
-                <span className="truncate max-w-[140px]">{sale.delivery_address}</span>
+
+            {/* 3. Receipt Meta Grid */}
+            <div className="space-y-1 text-[11px] print:text-[12px] font-semibold">
+              <div className="flex justify-between">
+                <span>{language === 'ar' ? 'رقم الفاتورة:' : 'Receipt #:'}</span>
+                <span className="font-black">{sale.invoice_number}</span>
               </div>
-            )}
-            <div className="flex justify-between">
-              <span>{language === 'ar' ? 'طريقة الدفع:' : 'Payment:'}</span>
-              <span className="font-semibold">{sale.payment_method || 'Cash'}</span>
-            </div>
-            {sale.customer_name && (
-              <div className="flex justify-between font-bold text-amber-950 bg-amber-100/70 p-1 rounded">
-                <span>{language === 'ar' ? 'الزبون / المستدين:' : 'Customer:'}</span>
-                <span>{sale.customer_name}</span>
+              <div className="flex justify-between">
+                <span>{language === 'ar' ? 'التاريخ:' : 'Date:'}</span>
+                <span>{formatDateTime(sale.created_at || new Date())}</span>
               </div>
-            )}
-            {sale.payment_status && sale.payment_status !== 'Paid' && (
-              <div className="flex justify-between font-bold text-rose-700 bg-rose-50 p-1 rounded">
-                <span>{language === 'ar' ? 'حالة السداد:' : 'Payment Status:'}</span>
-                <span>
+              <div className="flex justify-between">
+                <span>{language === 'ar' ? 'الدفع:' : 'Payment:'}</span>
+                <span className="font-bold">{sale.payment_method || 'Cash'}</span>
+              </div>
+              {sale.customer_name && (
+                <div className="flex justify-between font-bold border-t border-dashed border-black pt-1">
+                  <span>{language === 'ar' ? 'الزبون:' : 'Guest:'}</span>
+                  <span>{sale.customer_name}</span>
+                </div>
+              )}
+              {sale.order_type === 'delivery' && sale.delivery_address && (
+                <div className="flex justify-between">
+                  <span>{language === 'ar' ? 'العنوان:' : 'Address:'}</span>
+                  <span className="truncate max-w-[160px]">{sale.delivery_address}</span>
+                </div>
+              )}
+              {sale.payment_status && sale.payment_status !== 'Paid' && (
+                <div className="text-center font-black border border-black py-0.5 mt-1">
                   {sale.payment_status === 'Unpaid'
                     ? language === 'ar'
-                      ? 'دين غير مسدد'
-                      : 'Unpaid Debt'
+                      ? '⚠ دين غير مسدد'
+                      : '⚠ UNPAID DEBT'
                     : language === 'ar'
-                    ? 'مسدد جزئياً'
-                    : 'Partially Paid'}
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="border-b border-dashed border-slate-800 my-1" />
-
-          {/* Line items list with quantity and price */}
-          <div className="space-y-1">
-            <div className="flex justify-between text-[11px] font-bold pb-1 border-b border-slate-300">
-              <span>{language === 'ar' ? 'الصنف' : 'Item'}</span>
-              <span className="text-right rtl:text-left">{language === 'ar' ? 'الكمية × السعر' : 'Qty × Price'}</span>
+                    ? '⚠ مسدد جزئياً'
+                    : '⚠ PARTIALLY PAID'}
+                </div>
+              )}
             </div>
-            {sale.items && sale.items.length > 0 ? (
-              sale.items.map((item: any, idx) => {
-                const itemName =
-                  language === 'ar'
-                    ? item.name_ar || item.name_en || item.product_name || item.name || item.product_id
-                    : item.name_en || item.name_ar || item.product_name || item.name || item.product_id;
-                const unitPrice = item.unit_price || 0;
-                const lineTotal = item.line_total || unitPrice * item.quantity;
 
-                return (
-                  <div
-                    key={idx}
-                    className="flex justify-between items-center text-[11px] py-1 border-b border-dashed border-slate-100"
-                  >
-                    <div className="font-bold pr-2 rtl:pr-0 rtl:pl-2">
-                      <p>{itemName}</p>
-                      <span className="text-[9px] text-slate-500 font-mono">
-                        {item.quantity} × {formatUSD(unitPrice)}
-                      </span>
+            {/* 4. Clean 3-Column Itemized Table */}
+            <div className="space-y-1">
+              <div className="grid grid-cols-12 text-[11px] print:text-[12px] font-black uppercase py-1 border-y-2 border-black">
+                <span className="col-span-6">{language === 'ar' ? 'الصنف' : 'Item'}</span>
+                <span className="col-span-2 text-center">{language === 'ar' ? 'الكمية' : 'Qty'}</span>
+                <span className="col-span-4 text-right rtl:text-left">{language === 'ar' ? 'المجموع' : 'Total'}</span>
+              </div>
+
+              {sale.items && sale.items.length > 0 ? (
+                <div className="divide-y divide-dashed divide-black/40">
+                  {sale.items.map((item: any, idx) => {
+                    const itemName =
+                      language === 'ar'
+                        ? item.name_ar || item.name_en || item.product_name || item.name || item.product_id
+                        : item.name_en || item.name_ar || item.product_name || item.name || item.product_id;
+                    const unitPriceLbp = Math.round((item.unit_price || 0) * rate);
+                    const lineTotalLbp = Math.round((item.line_total || (item.unit_price || 0) * item.quantity) * rate);
+
+                    return (
+                      <div key={idx} className="grid grid-cols-12 items-center py-1.5 text-xs print:text-[13px]">
+                        <div className="col-span-6 pr-1 rtl:pr-0 rtl:pl-1">
+                          <p className="font-bold leading-tight">{itemName}</p>
+                          <span className="text-[10px] print:text-[11px] font-semibold">
+                            @ {formatLBP(unitPriceLbp)}
+                          </span>
+                        </div>
+                        <span className="col-span-2 text-center font-black">×{item.quantity}</span>
+                        <span className="col-span-4 text-right rtl:text-left font-black whitespace-nowrap">
+                          {formatLBP(lineTotalLbp)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-2 text-xs text-center font-semibold">
+                  {language === 'ar' ? 'أصناف الطلب' : 'Order Items'}
+                </div>
+              )}
+            </div>
+
+            {/* 5. Bold Total Box */}
+            <div className="border-y-2 border-black py-2 space-y-1">
+              {sale.order_discount !== undefined && sale.order_discount > 0 && (
+                <div className="flex justify-between text-xs print:text-[13px] font-bold">
+                  <span>{language === 'ar' ? 'الخصم:' : 'Discount:'}</span>
+                  <span>-{formatLBP(Math.round(sale.order_discount * rate))}</span>
+                </div>
+              )}
+
+              <div className="flex justify-between items-baseline font-black text-base print:text-[18px]">
+                <span>{language === 'ar' ? 'الإجمالي:' : 'TOTAL:'}</span>
+                <span>{formatLBP(grandTotalLbp)}</span>
+              </div>
+
+              {totalQty > 0 && (
+                <div className="flex justify-between text-[11px] print:text-[12px] font-semibold">
+                  <span>{language === 'ar' ? 'عدد الأصناف:' : 'Items Count:'}</span>
+                  <span>{totalQty}</span>
+                </div>
+              )}
+
+              {paidTotalLbp > 0 && (
+                <div className="pt-1 mt-1 border-t border-dashed border-black text-xs print:text-[12px] font-bold space-y-0.5">
+                  <div className="flex justify-between">
+                    <span>{language === 'ar' ? 'المدفوع:' : 'Paid:'}</span>
+                    <span>{formatLBP(paidTotalLbp)}</span>
+                  </div>
+                  {changeTotalLbp > 0 && (
+                    <div className="flex justify-between font-black">
+                      <span>{language === 'ar' ? 'الباقي للزبون:' : 'Change:'}</span>
+                      <span>{formatLBP(changeTotalLbp)}</span>
                     </div>
-                    <span className="font-extrabold font-mono text-[11px] whitespace-nowrap">
-                      {formatUSD(lineTotal)}
-                    </span>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="py-1 text-[11px] text-center text-slate-500">
-                {language === 'ar' ? 'أصناف الطلب' : 'Order Items'}
-              </div>
-            )}
-          </div>
+                  )}
+                </div>
+              )}
 
-          <div className="border-b border-dashed border-slate-800 my-1.5" />
-
-          {/* Items Summary & Financial Breakdown */}
-          <div className="space-y-1 text-[10px] bg-slate-50 p-2 rounded border border-slate-200">
-            {sale.order_discount !== undefined && sale.order_discount > 0 && (
-              <div className="flex justify-between text-slate-700">
-                <span>{language === 'ar' ? 'خصم الفاتورة:' : 'Receipt Discount:'}</span>
-                <span className="font-mono text-amber-800">-{formatUSD(sale.order_discount)}</span>
-              </div>
-            )}
-            <div className="flex justify-between font-black text-[12px] pt-1 border-t border-slate-300">
-              <span>{language === 'ar' ? 'الإجمالي بالدولار:' : 'Total (USD):'}</span>
-              <span className="font-mono">{formatUSD(grandTotalUsd)}</span>
-            </div>
-            <div className="flex justify-between font-black text-[12px]">
-              <span>{language === 'ar' ? 'الإجمالي بالليرة:' : 'Total (LBP):'}</span>
-              <span className="font-mono">{formatLBP(grandTotalLbp)}</span>
-            </div>
-            <div className="flex justify-between text-[9px] text-slate-500 pt-0.5 border-t border-slate-200">
-              <span>{language === 'ar' ? 'سعر الصرف:' : 'Exchange Rate:'}</span>
-              <span className="font-mono">1 $ = {rate.toLocaleString('en-US')} L.L</span>
+              {sale.paid_amount !== undefined && sale.paid_amount < sale.grand_total - 0.0001 && (
+                <div className="flex justify-between font-black text-xs print:text-[13px] pt-1 border-t border-dashed border-black">
+                  <span>{language === 'ar' ? 'المتبقي (دين):' : 'Remaining Debt:'}</span>
+                  <span>
+                    {formatLBP(Math.round(Math.max(0, sale.grand_total - (sale.paid_amount || 0)) * rate))}
+                  </span>
+                </div>
+              )}
             </div>
 
-            {/* Split Cash breakdown if available */}
-            {((sale.paid_usd && sale.paid_usd > 0) || (sale.paid_lbp && sale.paid_lbp > 0)) && (
-              <div className="pt-1 mt-1 border-t border-slate-200 text-[9px] space-y-0.5">
-                {sale.paid_usd && sale.paid_usd > 0 ? (
-                  <div className="flex justify-between text-slate-700">
-                    <span>{language === 'ar' ? 'المدفوع دولار:' : 'Paid USD:'}</span>
-                    <span className="font-mono font-bold">{formatUSD(sale.paid_usd)}</span>
-                  </div>
-                ) : null}
-                {sale.paid_lbp && sale.paid_lbp > 0 ? (
-                  <div className="flex justify-between text-slate-700">
-                    <span>{language === 'ar' ? 'المدفوع ليرة:' : 'Paid LBP:'}</span>
-                    <span className="font-mono font-bold">{formatLBP(sale.paid_lbp)}</span>
-                  </div>
-                ) : null}
-                {sale.change_usd && sale.change_usd > 0 ? (
-                  <div className="flex justify-between text-emerald-800 font-bold">
-                    <span>{language === 'ar' ? 'الباقي دولار:' : 'Change USD:'}</span>
-                    <span className="font-mono">{formatUSD(sale.change_usd)}</span>
-                  </div>
-                ) : null}
-                {sale.change_lbp && sale.change_lbp > 0 ? (
-                  <div className="flex justify-between text-emerald-800 font-bold">
-                    <span>{language === 'ar' ? 'الباقي ليرة:' : 'Change LBP:'}</span>
-                    <span className="font-mono">{formatLBP(sale.change_lbp)}</span>
-                  </div>
-                ) : null}
-              </div>
-            )}
-
-            {sale.paid_amount !== undefined && sale.paid_amount < sale.grand_total && (
-              <div className="flex justify-between font-black text-rose-700 pt-0.5">
-                <span>{language === 'ar' ? 'المتبقي في الذمة (دين):' : 'Remaining Debt:'}</span>
-                <span className="font-mono">
-                  {formatUSD(Math.max(0, sale.grand_total - (sale.paid_amount || 0)))}
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="border-b border-dashed border-slate-800 my-1.5" />
-
-          {/* Clean Footer */}
-          <div className="text-center text-[9px] pt-1 text-slate-700 leading-tight space-y-0.5">
-            <p className="font-bold">
-              {config?.receiptFooter || (language === 'ar' ? 'أهلاً وسهلاً بكم دائماً! ✨' : 'Welcome anytime! Thank you! ✨')}
-            </p>
-            <p>{storeTitle}</p>
+            {/* 6. Decorative Café Footer */}
+            <div className="text-center text-xs print:text-[12px] pt-1 space-y-1 font-bold">
+              <p className="tracking-[0.4em] text-[10px]">✦ ✦ ✦</p>
+              <p>
+                {config?.receiptFooter || (language === 'ar' ? 'أهلاً وسهلاً بكم دائماً!' : 'Thank you! Welcome anytime!')}
+              </p>
+              <p className="text-[10px] print:text-[11px] font-semibold">{storeTitle}</p>
+            </div>
           </div>
         </div>
 
-        <div className="flex space-x-2 rtl:space-x-reverse pt-2">
+        <div className="flex space-x-2 rtl:space-x-reverse pt-1 shrink-0">
           <Button
             variant="outline"
             onClick={onClose}

@@ -85,14 +85,14 @@ export class ReportsService {
     `);
     const topProducts = topProductsStmt.all(startDate, endDate);
 
-    const grossProfit = Math.round((salesRes.grossRevenue - cogs) * 100) / 100;
+    const grossProfit = Math.round((salesRes.grossRevenue - cogs) * 1e6) / 1e6;
 
     return {
       totalTransactions: salesRes.totalTransactions || 0,
       grossRevenue: salesRes.grossRevenue || 0,
       totalDiscounts: salesRes.totalDiscounts || 0,
       taxCollected: salesRes.taxCollected || 0,
-      averageSale: Math.round((salesRes.averageSale || 0) * 100) / 100,
+      averageSale: Math.round((salesRes.averageSale || 0) * 1e6) / 1e6,
       totalRefunds: refundRes.totalRefunds || 0,
       lowStockCount: stockRes.lowStockCount || 0,
       outOfStockCount: stockRes.outOfStockCount || 0,
@@ -228,9 +228,9 @@ export class ReportsService {
       totalExpenses = 0;
     }
 
-    const grossProfit = Math.round((salesRes.totalRevenue - cogs) * 100) / 100;
-    const expenses = Math.round(totalExpenses * 100) / 100;
-    const netProfit = Math.round((grossProfit - expenses) * 100) / 100;
+    const grossProfit = Math.round((salesRes.totalRevenue - cogs) * 1e6) / 1e6;
+    const expenses = Math.round(totalExpenses * 1e6) / 1e6;
+    const netProfit = Math.round((grossProfit - expenses) * 1e6) / 1e6;
     const profitMarginPercent =
       salesRes.totalRevenue > 0 ? Math.round((netProfit / salesRes.totalRevenue) * 10000) / 100 : 0;
 

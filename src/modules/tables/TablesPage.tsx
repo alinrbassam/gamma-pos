@@ -19,13 +19,12 @@ import {
   Users,
   Gamepad2,
   Zap,
-  Lock,
 } from 'lucide-react';
 import { useLanguageStore } from '../../renderer/stores/useLanguageStore';
 import { useAuthStore } from '../../renderer/stores/useAuthStore';
 import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 import { useProductStore } from '../../renderer/stores/useProductStore';
-import { formatUSD, formatLBP } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
 import { Button } from '../../renderer/components/ui/Button';
 import { ThermalReceiptModal } from '../pos/ThermalReceiptModal';
 import { ExchangeRateModal } from '../../renderer/components/rates/ExchangeRateModal';
@@ -132,7 +131,6 @@ export const TablesPage: React.FC = () => {
 
   // 4. Settle / Checkout Modal State
   const [checkingOutTab, setCheckingOutTab] = useState<DineInTab | null>(null);
-  const [checkoutPaidUsd, setCheckoutPaidUsd] = useState<string>('');
   const [checkoutPaidLbp, setCheckoutPaidLbp] = useState<string>('');
   const [completedSale, setCompletedSale] = useState<any | null>(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
@@ -470,42 +468,32 @@ export const TablesPage: React.FC = () => {
   // 4. CHECKOUT / SETTLE TAB HANDLER
   const handleOpenCheckout = (tab: DineInTab) => {
     setCheckingOutTab(tab);
-    setCheckoutPaidUsd(tab.total_usd > 0 ? tab.total_usd.toFixed(2) : '0');
-    setCheckoutPaidLbp('');
+    setCheckoutPaidLbp(tab.total_lbp > 0 ? tab.total_lbp.toLocaleString('en-US') : '');
   };
 
   const handleConfirmCheckout = async () => {
     if (!checkingOutTab) return;
     const grandTotalUsd = checkingOutTab.total_usd;
-    const numPaidUsd = parseFloat(checkoutPaidUsd) || 0;
+    const grandTotalLbp = checkingOutTab.total_lbp;
     const numPaidLbp = parseFloat(checkoutPaidLbp.replace(/,/g, '')) || 0;
-    const totalPaidUsd = numPaidUsd + (usdToLbpRate > 0 ? numPaidLbp / usdToLbpRate : 0);
 
-    if (totalPaidUsd < grandTotalUsd - 0.01) {
+    if (numPaidLbp < grandTotalLbp) {
       alert(
         language === 'ar'
-          ? `المبلغ المدفوع ($${totalPaidUsd.toFixed(2)}) أقل من الحساب الإجمالي ($${grandTotalUsd.toFixed(2)})!`
-          : `Amount paid ($${totalPaidUsd.toFixed(2)}) is less than total ($${grandTotalUsd.toFixed(2)})!`,
+          ? `المبلغ المدفوع (${formatLBP(numPaidLbp)}) أقل من الحساب الإجمالي (${formatLBP(grandTotalLbp)})!`
+          : `Amount paid (${formatLBP(numPaidLbp)}) is less than total (${formatLBP(grandTotalLbp)})!`,
       );
       return;
     }
 
-    const changeUsd = Math.max(0, Math.round((totalPaidUsd - grandTotalUsd) * 100) / 100);
-    const changeLbp = Math.round(changeUsd * usdToLbpRate);
+    const changeLbp = Math.max(0, numPaidLbp - grandTotalLbp);
 
-    const payments: any[] = [];
-    if (numPaidUsd > 0) {
-      payments.push({ paymentMethod: 'Cash USD', amount: numPaidUsd });
-    }
-    if (numPaidLbp > 0) {
-      payments.push({
+    const payments: any[] = [
+      {
         paymentMethod: 'Cash LBP',
-        amount: Math.round((numPaidLbp / usdToLbpRate) * 100) / 100,
-      });
-    }
-    if (payments.length === 0) {
-      payments.push({ paymentMethod: 'Cash', amount: grandTotalUsd });
-    }
+        amount: grandTotalUsd,
+      },
+    ];
 
     setIsLoading(true);
     try {
@@ -514,9 +502,9 @@ export const TablesPage: React.FC = () => {
           tabId: checkingOutTab.id,
           payments,
           exchangeRate: usdToLbpRate,
-          paidUsd: numPaidUsd,
+          paidUsd: 0,
           paidLbp: numPaidLbp,
-          changeUsd,
+          changeUsd: 0,
           changeLbp,
           customerName: checkingOutTab.customer_name || undefined,
           customerPhone: checkingOutTab.customer_phone || undefined,
@@ -670,29 +658,6 @@ export const TablesPage: React.FC = () => {
 
         {/* Action Controls & Rate Display */}
         <div className="flex flex-wrap items-center gap-3">
-          {/* Rate Button */}
-          <button
-            onClick={() => {
-              if (activeRoleMode === 'cashier') {
-                setManagerUnlockModalOpen(true);
-              } else {
-                setIsRatesModalOpen(true);
-              }
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-[#1C1F26] border border-slate-300 dark:border-[#282C35] rounded-xl text-xs font-mono font-bold text-slate-700 dark:text-slate-300 hover:border-[#C83818] transition-colors"
-            title={
-              activeRoleMode === 'manager'
-                ? (language === 'ar' ? 'تعديل أسعار الصرف والبلايستيشن' : 'Configure USD & PlayStation rates')
-                : (language === 'ar' ? 'سعر الصرف (يلزم رمز المدير للتعديل)' : 'Exchange Rate (Manager PIN required to edit)')
-            }
-          >
-            <span>💵 $1 =</span>
-            <span className="text-[#C83818] font-black">{formatLBP(usdToLbpRate)}</span>
-            {activeRoleMode === 'cashier' && (
-              <Lock className="w-3 h-3 text-slate-400 ml-1 rtl:ml-0 rtl:mr-1" />
-            )}
-          </button>
-
           {/* Manager: Manage Tables Button */}
           <button
             onClick={() => {
@@ -754,10 +719,7 @@ export const TablesPage: React.FC = () => {
               {language === 'ar' ? 'إجمالي الحسابات المفتوحة' : 'Open Running Tabs'}
             </p>
             <p className="text-lg font-black text-slate-900 dark:text-slate-100 font-mono mt-0.5">
-              {formatUSD(totalRunningRevenueUsd)}
-            </p>
-            <p className="text-[10px] text-slate-400 font-mono">
-              ({formatLBP(totalRunningRevenueLbp)})
+              {formatLBP(totalRunningRevenueLbp)}
             </p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-[#C83818]/10 text-[#C83818] flex items-center justify-center font-bold">
@@ -915,7 +877,7 @@ export const TablesPage: React.FC = () => {
                       <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
                         <span>{language === 'ar' ? 'الطلبات' : 'Orders'} ({activeTab.items.length})</span>
                         <span className="font-mono text-[#DF7E63] font-bold">
-                          {formatUSD(activeTab.total_usd)}
+                          {formatLBP(activeTab.total_lbp)}
                         </span>
                       </div>
 
@@ -936,7 +898,7 @@ export const TablesPage: React.FC = () => {
                                   {formatTabItemTitle(it.product_name)}
                                 </span>
                                 <span className="text-[10px] text-slate-400 font-mono">
-                                  {formatUSD(it.unit_price_usd)} ea
+                                  {formatLBP(Math.round((it.unit_price_usd || 0) * usdToLbpRate))} ea
                                 </span>
                               </div>
 
@@ -981,10 +943,7 @@ export const TablesPage: React.FC = () => {
                       </span>
                       <div className="text-right">
                         <span className="font-extrabold text-sm text-[#C83818] dark:text-[#DF7E63] font-mono block">
-                          {formatUSD(activeTab.total_usd)}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-mono block">
-                          ({formatLBP(activeTab.total_lbp)})
+                          {formatLBP(activeTab.total_lbp)}
                         </span>
                       </div>
                     </div>
@@ -1347,7 +1306,7 @@ export const TablesPage: React.FC = () => {
                       <Plus className="w-3 h-3 text-amber-500 shrink-0" />
                       <span>{language === 'ar' ? fav.name_ar || fav.name_en : fav.name_en}</span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        ${(fav.selling_price || 0).toFixed(2)}
+                        {formatLBP(Math.round((fav.selling_price || 0) * usdToLbpRate))}
                       </span>
                     </button>
                   ))}
@@ -1395,10 +1354,7 @@ export const TablesPage: React.FC = () => {
                         </span>
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className="font-extrabold text-xs text-[#DF7E63] font-mono">
-                            {formatUSD(p.selling_price || 0)}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            ({formatLBP(Math.round((p.selling_price || 0) * usdToLbpRate))})
+                            {formatLBP(Math.round((p.selling_price || 0) * usdToLbpRate))}
                           </span>
                         </div>
                       </div>
@@ -1498,7 +1454,7 @@ export const TablesPage: React.FC = () => {
               </p>
               <p className="text-xs font-mono font-bold text-[#DF7E63]">
                 {transferringTab.items.length} {language === 'ar' ? 'أصناف' : 'items'} | Total:{' '}
-                {formatUSD(transferringTab.total_usd)}
+                {formatLBP(transferringTab.total_lbp)}
               </p>
             </div>
 
@@ -1642,7 +1598,7 @@ export const TablesPage: React.FC = () => {
               </p>
               <p className="text-xs font-mono font-bold text-[#DF7E63]">
                 {mergingTab.items.length} {language === 'ar' ? 'أصناف' : 'items'} | Total:{' '}
-                {formatUSD(mergingTab.total_usd)}
+                {formatLBP(mergingTab.total_lbp)}
               </p>
             </div>
 
@@ -1675,7 +1631,7 @@ export const TablesPage: React.FC = () => {
                     >
                       <div className="font-bold">{t.table.name}</div>
                       <div className="text-[10px] opacity-80">
-                        {t.activeTab?.customer_name || 'Guest'} · {formatUSD(t.activeTab?.total_usd || 0)}
+                        {t.activeTab?.customer_name || 'Guest'} · {formatLBP(t.activeTab?.total_lbp || 0)}
                       </div>
                     </button>
                   ))}
@@ -1759,7 +1715,7 @@ export const TablesPage: React.FC = () => {
                     {it.quantity}x {formatTabItemTitle(it.product_name)}
                   </span>
                   <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                    {formatUSD(it.line_total_usd)}
+                    {formatLBP(Math.round((it.line_total_usd || 0) * usdToLbpRate))}
                   </span>
                 </div>
               ))}
@@ -1771,62 +1727,38 @@ export const TablesPage: React.FC = () => {
                 <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block">
                   {language === 'ar' ? 'المبلغ المطلوب للدفع:' : 'Total Amount Due:'}
                 </span>
-                <span className="text-[11px] text-slate-500 font-mono">
-                  Rate: 1 USD = {formatLBP(usdToLbpRate)}
-                </span>
               </div>
               <div className="text-right">
                 <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono block">
-                  {formatUSD(checkingOutTab.total_usd)}
-                </span>
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 font-mono block">
                   {formatLBP(checkingOutTab.total_lbp)}
                 </span>
               </div>
             </div>
 
-            {/* Dual Currency Cash Payments */}
+            {/* LBP Cash Payment */}
             <div className="space-y-3">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {language === 'ar' ? 'طريقة الدفع (نقداً بالدولار / الليرة):' : 'Payment (Split USD / L.L):'}
+                {language === 'ar' ? 'المبلغ المدفوع بالليرة اللبنانية (L.L):' : 'Payment in LBP (L.L):'}
               </label>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="text-[11px] text-slate-500 block mb-1">💵 Paid USD ($)</span>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={checkoutPaidUsd}
-                    onChange={(e) => setCheckoutPaidUsd(e.target.value.replace(',', '.'))}
-                    placeholder="0.00"
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-xs font-mono font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
-                </div>
-
-                <div>
-                  <span className="text-[11px] text-slate-500 block mb-1">🇱🇧 Paid L.L</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={checkoutPaidLbp}
-                    onChange={(e) => {
-                      const digits = e.target.value.replace(/[^0-9]/g, '');
-                      setCheckoutPaidLbp(digits ? Number(digits).toLocaleString('en-US') : '');
-                    }}
-                    placeholder="0"
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-xs font-mono font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
-                </div>
+              <div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={checkoutPaidLbp}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/[^0-9]/g, '');
+                    setCheckoutPaidLbp(digits ? Number(digits).toLocaleString('en-US') : '');
+                  }}
+                  placeholder="0"
+                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
               </div>
 
               {/* Live Change Calculation */}
               {(() => {
-                const pUsd = parseFloat(checkoutPaidUsd) || 0;
                 const pLbp = parseFloat(checkoutPaidLbp.replace(/,/g, '')) || 0;
-                const totalPaid = pUsd + (usdToLbpRate > 0 ? pLbp / usdToLbpRate : 0);
-                const diffUsd = totalPaid - checkingOutTab.total_usd;
-                const changeLbp = Math.round(Math.max(0, diffUsd) * usdToLbpRate);
+                const changeLbp = Math.max(0, pLbp - checkingOutTab.total_lbp);
 
                 return (
                   <div className="p-3 bg-slate-100 dark:bg-[#1E2028] rounded-xl flex items-center justify-between text-xs">
@@ -1835,7 +1767,7 @@ export const TablesPage: React.FC = () => {
                     </span>
                     <div className="text-right font-mono font-bold">
                       <span className="text-emerald-600 dark:text-emerald-400">
-                        {diffUsd >= 0 ? `${formatUSD(diffUsd)} (${formatLBP(changeLbp)})` : '$0.00'}
+                        {formatLBP(changeLbp)}
                       </span>
                     </div>
                   </div>
@@ -2141,7 +2073,7 @@ export const TablesPage: React.FC = () => {
                           <span>{language === 'ar' ? 'نفس كامل' : 'Full Shisha'}</span>
                         </span>
                         <span className="text-[10px] opacity-90 font-mono mt-0.5">
-                          ${Number(flv.price_usd).toFixed(2)} • {new Intl.NumberFormat('en-US').format(flv.price_lbp)} LBP
+                          {formatLBP(flv.price_lbp)}
                         </span>
                       </button>
 
@@ -2156,7 +2088,7 @@ export const TablesPage: React.FC = () => {
                           <span>{language === 'ar' ? 'تغيير راس' : 'Head Refill'}</span>
                         </span>
                         <span className="text-[10px] opacity-90 font-mono mt-0.5">
-                          ${Number(flv.refill_price_usd).toFixed(2)} • {new Intl.NumberFormat('en-US').format(flv.refill_price_lbp)} LBP
+                          {formatLBP(flv.refill_price_lbp)}
                         </span>
                       </button>
                     </div>
@@ -2178,7 +2110,7 @@ export const TablesPage: React.FC = () => {
                 <div className="text-xs font-bold text-slate-500 mb-1.5 flex justify-between">
                   <span>{language === 'ar' ? 'طلبات الطاولة الحالية:' : 'Current Table Tab Items:'}</span>
                   <span className="font-mono text-emerald-600 font-bold">
-                    ${hookahModalTab.total_usd.toFixed(2)} ({new Intl.NumberFormat('en-US').format(hookahModalTab.total_lbp)} LBP)
+                    {formatLBP(hookahModalTab.total_lbp)}
                   </span>
                 </div>
                 <div className="max-h-24 overflow-y-auto space-y-1">
@@ -2191,7 +2123,7 @@ export const TablesPage: React.FC = () => {
                         {it.quantity}x {formatTabItemTitle(it.product_name)}
                       </span>
                       <span className="font-mono font-bold text-slate-900 dark:text-slate-100 shrink-0 ml-2">
-                        ${it.line_total_usd.toFixed(2)}
+                        {formatLBP(Math.round((it.line_total_usd || 0) * usdToLbpRate))}
                       </span>
                     </div>
                   ))}

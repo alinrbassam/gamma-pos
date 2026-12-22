@@ -2,9 +2,13 @@ import React, { useEffect } from 'react';
 import { usePurchasingStore } from '@stores/usePurchasingStore';
 import { Card } from '@components/ui/Card';
 import { ShoppingBag, Clock, AlertTriangle, TrendingUp, Users } from 'lucide-react';
+import { formatLBP } from '@renderer/utils/currency';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 
 export const PurchasingDashboardPage: React.FC = () => {
   const { dashboardMetrics, loadDashboardMetrics } = usePurchasingStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const rate = usdToLbpRate || 89500;
 
   useEffect(() => {
     loadDashboardMetrics();
@@ -70,11 +74,8 @@ export const PurchasingDashboardPage: React.FC = () => {
             <span className="text-[10px] uppercase font-bold text-slate-400">
               Purchases This Month
             </span>
-            <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
-              $
-              {(dashboardMetrics?.monthlyPurchasesTotal || 0).toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-              })}
+            <h3 className="text-lg font-black text-slate-900 dark:text-slate-100 font-mono">
+              {formatLBP(Math.round((dashboardMetrics?.monthlyPurchasesTotal || 0) * rate))}
             </h3>
           </div>
         </Card>
@@ -94,8 +95,8 @@ export const PurchasingDashboardPage: React.FC = () => {
                   </div>
                   <span className="font-bold text-slate-800 dark:text-slate-200">{s.name}</span>
                 </div>
-                <span className="font-black text-slate-900 dark:text-slate-100">
-                  ${s.total_purchases.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                <span className="font-black text-slate-900 dark:text-slate-100 font-mono">
+                  {formatLBP(Math.round((s.total_purchases || 0) * rate))}
                 </span>
               </div>
             ))}

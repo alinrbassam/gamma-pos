@@ -556,6 +556,10 @@ export interface HookahFlavorEntity {
   price_lbp: number;
   refill_price_usd: number;
   refill_price_lbp: number;
+  cost_usd?: number;
+  cost_lbp?: number;
+  refill_cost_usd?: number;
+  refill_cost_lbp?: number;
   display_order: number;
   is_active: number;
   created_at?: string;

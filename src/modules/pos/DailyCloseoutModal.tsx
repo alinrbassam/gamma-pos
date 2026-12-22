@@ -17,7 +17,8 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react';
-import { formatUSD, formatLBP } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
+import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 import { formatDateTime } from '@utils/date';
 
 interface Props {
@@ -29,12 +30,13 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const { language } = useLanguageStore();
   const { config } = useConfigStore();
   const { user } = useAuthStore();
+  const { usdToLbpRate } = useExchangeRateStore();
   const isAr = language === 'ar';
+  const rate = usdToLbpRate || 89500;
 
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [report, setReport] = useState<DailyCloseoutReport | null>(null);
   const [loading, setLoading] = useState(false);
-  const [actualUsd, setActualUsd] = useState<string>('');
   const [actualLbp, setActualLbp] = useState<string>('');
   const [closingNotes, setClosingNotes] = useState('');
   const [isClosing, setIsClosing] = useState(false);
@@ -47,9 +49,13 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
         const res = await window.api.getDailyCloseoutReport(dateStr);
         if (res.success && res.data) {
           setReport(res.data);
-          // Autofill counted cash with expected cash initially
-          setActualUsd(String(res.data.netCashExpectedUsd || ''));
-          setActualLbp(String(res.data.netCashExpectedLbp || ''));
+          const expectedAllLbp = Math.max(
+            0,
+            (res.data.cashLbpCollected || 0) +
+              Math.round((res.data.cashUsdCollected || 0) * rate) -
+              ((res.data.totalExpensesLbp || 0) + Math.round((res.data.totalExpensesUsd || 0) * rate)),
+          );
+          setActualLbp(String(expectedAllLbp || ''));
         }
       }
     } finally {
@@ -76,9 +82,10 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
     setIsClosing(true);
     try {
       if (window.api?.closeDailyShift) {
+        const lbpVal = parseFloat(actualLbp) || 0;
         const res = await window.api.closeDailyShift({
-          actualCashUsd: parseFloat(actualUsd) || 0,
-          actualCashLbp: parseFloat(actualLbp) || 0,
+          actualCashUsd: lbpVal / rate,
+          actualCashLbp: lbpVal,
           notes: closingNotes.trim() || undefined,
         });
         if (res.success) {
@@ -95,10 +102,15 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
     window.print();
   };
 
-  const countUsdNum = parseFloat(actualUsd) || 0;
+  const totalCashCollectedLbp = report
+    ? (report.cashLbpCollected || 0) + Math.round((report.cashUsdCollected || 0) * rate)
+    : 0;
+  const totalExpensesAllLbp = report
+    ? (report.totalExpensesLbp || 0) + Math.round((report.totalExpensesUsd || 0) * rate)
+    : 0;
+  const expectedNetCashLbp = Math.max(0, totalCashCollectedLbp - totalExpensesAllLbp);
   const countLbpNum = parseFloat(actualLbp) || 0;
-  const diffUsd = countUsdNum - (report?.netCashExpectedUsd || 0);
-  const diffLbp = countLbpNum - (report?.netCashExpectedLbp || 0);
+  const diffLbp = countLbpNum - expectedNetCashLbp;
 
   const storeName = config?.businessName || (isAr ? 'غاما كافيه ولاونج' : 'Gamma Café & Lounge');
 
@@ -184,9 +196,6 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
                     {isAr ? 'إجمالي المبيعات' : 'Total Revenue'}
                   </span>
                   <div className="text-xl font-black font-mono text-emerald-400">
-                    {formatUSD(report.totalSalesUsd)}
-                  </div>
-                  <div className="text-xs font-bold font-mono text-slate-300">
                     {formatLBP(report.totalSalesLbp)}
                   </div>
                 </Card>
@@ -208,7 +217,7 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
                     {isAr ? 'الديون والآجل (غير مقبوض)' : 'Total Debts (Unpaid)'}
                   </span>
                   <div className="text-xl font-black font-mono text-amber-600 dark:text-amber-400">
-                    {formatUSD(report.debtsTotalUsd)}
+                    {formatLBP(report.debtsTotalLbp)}
                   </div>
                   <div className="text-[10px] text-slate-500">
                     {report.debtsCount} {isAr ? 'زبائن آجل' : 'debt customers'}
@@ -220,9 +229,7 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
                     {isAr ? 'المصاريف اليومية المسجلة' : 'Store Expenses'}
                   </span>
                   <div className="text-xl font-black font-mono text-rose-600 dark:text-rose-400">
-                    {report.totalExpensesUsd > 0
-                      ? formatUSD(report.totalExpensesUsd)
-                      : formatLBP(report.totalExpensesLbp)}
+                    {formatLBP(totalExpensesAllLbp)}
                   </div>
                   <div className="text-[10px] text-slate-500">
                     {report.expensesCount} {isAr ? 'مصاريف تشغيل' : 'expense entries'}
@@ -244,20 +251,12 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   </p>
                 </div>
                 <div className="flex items-center gap-4 text-right rtl:text-left">
-                  <div className="bg-white dark:bg-[#16181E] px-4 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 shadow-xs">
+                  <div className="bg-white dark:bg-[#16181E] px-5 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 shadow-xs">
                     <span className="text-[10px] text-slate-400 block font-bold">
-                      {isAr ? 'كاش دولار ($):' : 'Cash USD ($):'}
+                      {isAr ? 'الكاش المتوقع بالليرة (ل.ل):' : 'Expected Cash (L.L.):'}
                     </span>
-                    <span className="text-lg font-black font-mono text-emerald-600 dark:text-emerald-400">
-                      {formatUSD(report.netCashExpectedUsd)}
-                    </span>
-                  </div>
-                  <div className="bg-white dark:bg-[#16181E] px-4 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 shadow-xs">
-                    <span className="text-[10px] text-slate-400 block font-bold">
-                      {isAr ? 'كاش ليرة (ل.ل):' : 'Cash LBP (L.L.):'}
-                    </span>
-                    <span className="text-lg font-black font-mono text-emerald-600 dark:text-emerald-400">
-                      {formatLBP(report.netCashExpectedLbp)}
+                    <span className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400">
+                      {formatLBP(expectedNetCashLbp)}
                     </span>
                   </div>
                 </div>
@@ -275,9 +274,6 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   </div>
                   <div className="flex justify-between items-baseline pt-1">
                     <span className="font-mono font-black text-sm text-slate-900 dark:text-slate-100">
-                      {formatUSD(report.takeawayTotalUsd)}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500">
                       {formatLBP(report.takeawayTotalLbp)}
                     </span>
                   </div>
@@ -293,9 +289,6 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   </div>
                   <div className="flex justify-between items-baseline pt-1">
                     <span className="font-mono font-black text-sm text-slate-900 dark:text-slate-100">
-                      {formatUSD(report.dineInTotalUsd)}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500">
                       {formatLBP(report.dineInTotalLbp)}
                     </span>
                   </div>
@@ -311,9 +304,6 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   </div>
                   <div className="flex justify-between items-baseline pt-1">
                     <span className="font-mono font-black text-sm text-slate-900 dark:text-slate-100">
-                      {formatUSD(report.playstationTotalUsd)}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500">
                       {formatLBP(report.playstationTotalLbp)}
                     </span>
                   </div>
@@ -335,71 +325,36 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                      {isAr ? 'الكاش الفعلي بالدولار ($ Counted):' : 'Actual Counted USD ($):'}
-                    </label>
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <input
-                        type="number"
-                        step="any"
-                        value={actualUsd}
-                        onChange={(e) => setActualUsd(e.target.value)}
-                        placeholder="0.00"
-                        className="flex-1 px-3 py-1.5 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500"
-                      />
-                      <span
-                        className={`text-xs font-bold font-mono px-2 py-1 rounded-lg ${
-                          diffUsd === 0
-                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700'
-                            : diffUsd > 0
-                            ? 'bg-sky-100 dark:bg-sky-950 text-sky-700'
-                            : 'bg-rose-100 dark:bg-rose-950 text-rose-700'
-                        }`}
-                      >
-                        {diffUsd === 0
-                          ? isAr
-                            ? 'متطابق'
-                            : 'Match'
-                          : diffUsd > 0
-                          ? `+${diffUsd.toFixed(2)}`
-                          : `${diffUsd.toFixed(2)}`}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                      {isAr ? 'الكاش الفعلي بالليرة (L.L. Counted):' : 'Actual Counted LBP (L.L.):'}
-                    </label>
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <input
-                        type="number"
-                        step="1000"
-                        value={actualLbp}
-                        onChange={(e) => setActualLbp(e.target.value)}
-                        placeholder="0"
-                        className="flex-1 px-3 py-1.5 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500"
-                      />
-                      <span
-                        className={`text-xs font-bold font-mono px-2 py-1 rounded-lg ${
-                          diffLbp === 0
-                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700'
-                            : diffLbp > 0
-                            ? 'bg-sky-100 dark:bg-sky-950 text-sky-700'
-                            : 'bg-rose-100 dark:bg-rose-950 text-rose-700'
-                        }`}
-                      >
-                        {diffLbp === 0
-                          ? isAr
-                            ? 'متطابق'
-                            : 'Match'
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                    {isAr ? 'الكاش الفعلي في الدرج (بالليرة اللبنانية L.L.):' : 'Actual Counted Cash in Drawer (L.L.):'}
+                  </label>
+                  <div className="flex items-center space-x-2 rtl:space-x-reverse">
+                    <input
+                      type="number"
+                      step="1000"
+                      value={actualLbp}
+                      onChange={(e) => setActualLbp(e.target.value)}
+                      placeholder="0"
+                      className="flex-1 px-3 py-2 bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-base font-mono font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500"
+                    />
+                    <span
+                      className={`text-xs font-bold font-mono px-2.5 py-1.5 rounded-lg ${
+                        diffLbp === 0
+                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700'
                           : diffLbp > 0
-                          ? `+${diffLbp.toLocaleString()}`
-                          : `${diffLbp.toLocaleString()}`}
-                      </span>
-                    </div>
+                          ? 'bg-sky-100 dark:bg-sky-950 text-sky-700'
+                          : 'bg-rose-100 dark:bg-rose-950 text-rose-700'
+                      }`}
+                    >
+                      {diffLbp === 0
+                        ? isAr
+                          ? 'متطابق'
+                          : 'Match'
+                        : diffLbp > 0
+                        ? `+${formatLBP(diffLbp)}`
+                        : `-${formatLBP(Math.abs(diffLbp))}`}
+                    </span>
                   </div>
                 </div>
 
@@ -469,11 +424,7 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
               <span>{report.totalOrders}</span>
             </div>
             <div className="flex justify-between font-black">
-              <span>إجمالي المبيعات ($):</span>
-              <span>{formatUSD(report.totalSalesUsd)}</span>
-            </div>
-            <div className="flex justify-between font-bold">
-              <span>إجمالي المبيعات (ل.ل):</span>
+              <span>إجمالي المبيعات:</span>
               <span>{formatLBP(report.totalSalesLbp)}</span>
             </div>
           </div>
@@ -482,54 +433,46 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <p className="font-bold underline pb-0.5">توزيع الأقسام:</p>
             <div className="flex justify-between">
               <span>طلبات مباشرة (تيك أواي):</span>
-              <span>{report.takeawayCount} ({formatUSD(report.takeawayTotalUsd)})</span>
+              <span>{report.takeawayCount} ({formatLBP(report.takeawayTotalLbp)})</span>
             </div>
             <div className="flex justify-between">
               <span>طاولات الصالة ☕:</span>
-              <span>{report.dineInCount} ({formatUSD(report.dineInTotalUsd)})</span>
+              <span>{report.dineInCount} ({formatLBP(report.dineInTotalLbp)})</span>
             </div>
             <div className="flex justify-between">
               <span>صالة البلايستيشن 🎮:</span>
-              <span>{report.playstationCount} ({formatUSD(report.playstationTotalUsd)})</span>
+              <span>{report.playstationCount} ({formatLBP(report.playstationTotalLbp)})</span>
             </div>
           </div>
 
           <div className="py-2 space-y-1 text-[10px] border-b border-dashed border-black">
             <p className="font-bold underline pb-0.5">حركة الصندوق والكاش:</p>
             <div className="flex justify-between">
-              <span>كاش دولار مقبوض:</span>
-              <span>{formatUSD(report.cashUsdCollected)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>كاش ليرة مقبوض:</span>
-              <span>{formatLBP(report.cashLbpCollected)}</span>
+              <span>كاش مقبوض:</span>
+              <span>{formatLBP(totalCashCollectedLbp)}</span>
             </div>
             <div className="flex justify-between">
               <span>ديون وآجل (غير مقبوض):</span>
-              <span>{formatUSD(report.debtsTotalUsd)} ({report.debtsCount})</span>
+              <span>{formatLBP(report.debtsTotalLbp)} ({report.debtsCount})</span>
             </div>
             <div className="flex justify-between text-rose-700">
               <span>المصاريف المخصومة:</span>
-              <span>-{formatUSD(report.totalExpensesUsd)} | -{formatLBP(report.totalExpensesLbp)}</span>
+              <span>-{formatLBP(totalExpensesAllLbp)}</span>
             </div>
           </div>
 
           <div className="py-2 space-y-1 text-[11px] font-black border-b border-dashed border-black">
             <div className="flex justify-between">
-              <span>الكاش المتوقع ($):</span>
-              <span>{formatUSD(report.netCashExpectedUsd)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>الكاش المتوقع (ل.ل):</span>
-              <span>{formatLBP(report.netCashExpectedLbp)}</span>
+              <span>الكاش المتوقع في الدرج:</span>
+              <span>{formatLBP(expectedNetCashLbp)}</span>
             </div>
             <div className="flex justify-between pt-1 text-[10px]">
               <span>الجرد الفعلي المحسوب:</span>
-              <span>${countUsdNum} | {countLbpNum.toLocaleString()} L.L.</span>
+              <span>{formatLBP(countLbpNum)}</span>
             </div>
             <div className="flex justify-between text-[10px]">
               <span>فارق الصندوق:</span>
-              <span>${diffUsd.toFixed(2)} | {diffLbp.toLocaleString()} L.L.</span>
+              <span>{diffLbp >= 0 ? `+${formatLBP(diffLbp)}` : `-${formatLBP(Math.abs(diffLbp))}`}</span>
             </div>
           </div>
 

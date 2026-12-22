@@ -4,6 +4,7 @@ import { usePurchasingStore } from '@stores/usePurchasingStore';
 import { useProductStore } from '@stores/useProductStore';
 import { useAuthStore } from '@stores/useAuthStore';
 import { useLanguageStore } from '@stores/useLanguageStore';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 import { ProductEntity } from '@shared/types';
 import { Card } from '@components/ui/Card';
 import { Input } from '@components/ui/Input';
@@ -28,6 +29,8 @@ export const DirectPurchasePage: React.FC = () => {
     useProductStore();
   const { user } = useAuthStore();
   const { language } = useLanguageStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const rate = usdToLbpRate || 89500;
 
   const [supplierId, setSupplierId] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
@@ -87,8 +90,10 @@ export const DirectPurchasePage: React.FC = () => {
       return;
     }
 
-    const cost = Number(newProductCost) || 0;
-    const price = Number(newProductPrice) || cost;
+    const costLbp = Number(newProductCost) || 0;
+    const priceLbp = Number(newProductPrice) || costLbp;
+    const cost = costLbp / rate;
+    const price = priceLbp / rate;
     const qty = Number(newProductQty) > 0 ? Number(newProductQty) : 1;
 
     setIsCreatingProduct(true);
@@ -137,7 +142,7 @@ export const DirectPurchasePage: React.FC = () => {
         {
           product: created,
           qty,
-          unitCost: cost,
+          unitCost: costLbp,
           batchNumber: `DIR-${Date.now().toString().slice(-4)}`,
           expiryDate: '',
         },
@@ -162,7 +167,7 @@ export const DirectPurchasePage: React.FC = () => {
         {
           product: p,
           qty: 1,
-          unitCost: p.purchase_cost || 0,
+          unitCost: Math.round((p.purchase_cost || 0) * rate),
           batchNumber: `DIR-${Date.now().toString().slice(-4)}`,
           expiryDate: '',
         },
@@ -200,7 +205,7 @@ export const DirectPurchasePage: React.FC = () => {
         receivedQty: l.qty,
         acceptedQty: l.qty,
         rejectedQty: 0,
-        unitCost: l.unitCost,
+        unitCost: l.unitCost / rate,
         discount: 0,
         taxRate: 0,
         batchNumber: l.product.track_batches ? l.batchNumber : undefined,
@@ -383,7 +388,7 @@ export const DirectPurchasePage: React.FC = () => {
                   <tr>
                     <th className="p-3">{language === 'ar' ? 'المنتج' : 'Product'}</th>
                     <th className="p-3 w-24">{language === 'ar' ? 'الكمية' : 'Qty'}</th>
-                    <th className="p-3 w-28">{language === 'ar' ? 'التكلفة ($ USD)' : 'Cost ($ USD)'}</th>
+                    <th className="p-3 w-32">{language === 'ar' ? 'التكلفة (ل.ل)' : 'Cost (L.L)'}</th>
                     <th className="p-3 w-28">{language === 'ar' ? 'رقم الوجبة / التشغيلة' : 'Batch #'}</th>
                     <th className="p-3 w-32">{language === 'ar' ? 'تاريخ الصلاحية' : 'Expiry Date'}</th>
                     <th className="p-3 w-12 text-center">{language === 'ar' ? 'إجراء' : 'Action'}</th>
@@ -531,17 +536,17 @@ export const DirectPurchasePage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Input
-              label={language === 'ar' ? 'سعر الشراء ($ USD) *' : 'Purchase Cost ($ USD) *'}
+              label={language === 'ar' ? 'سعر الشراء (ل.ل) *' : 'Purchase Cost (L.L) *'}
               type="number"
-              step="any"
+              step="1000"
               value={newProductCost}
               onChange={(e) => setNewProductCost(e.target.value)}
               required
             />
             <Input
-              label={language === 'ar' ? 'سعر البيع ($ USD) *' : 'Selling Price ($ USD) *'}
+              label={language === 'ar' ? 'سعر البيع (ل.ل) *' : 'Selling Price (L.L) *'}
               type="number"
-              step="any"
+              step="1000"
               value={newProductPrice}
               onChange={(e) => setNewProductPrice(e.target.value)}
               required

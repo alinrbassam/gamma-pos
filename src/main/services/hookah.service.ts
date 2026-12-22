@@ -28,6 +28,21 @@ export class HookahService {
         );
       `);
 
+      // Add cost columns for P&L COGS tracking if not yet present
+      const costCols = [
+        'ALTER TABLE hookah_flavors ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0',
+        'ALTER TABLE hookah_flavors ADD COLUMN cost_lbp REAL NOT NULL DEFAULT 0',
+        'ALTER TABLE hookah_flavors ADD COLUMN refill_cost_usd REAL NOT NULL DEFAULT 0',
+        'ALTER TABLE hookah_flavors ADD COLUMN refill_cost_lbp REAL NOT NULL DEFAULT 0',
+      ];
+      for (const sql of costCols) {
+        try {
+          this.db.exec(sql);
+        } catch {
+          // column already exists
+        }
+      }
+
       // Ensure Shisha category
       this.db.prepare(`
         INSERT OR IGNORE INTO categories (id, name_en, name_ar, icon, display_order)
@@ -57,6 +72,10 @@ export class HookahService {
     const priceLbp = Math.max(0, Number(data.price_lbp ?? 450000));
     const refillPriceUsd = Math.max(0, Number(data.refill_price_usd ?? 3.0));
     const refillPriceLbp = Math.max(0, Number(data.refill_price_lbp ?? 270000));
+    const costUsd = Math.max(0, Number(data.cost_usd ?? 0));
+    const costLbp = Math.max(0, Number(data.cost_lbp ?? 0));
+    const refillCostUsd = Math.max(0, Number(data.refill_cost_usd ?? 0));
+    const refillCostLbp = Math.max(0, Number(data.refill_cost_lbp ?? 0));
     const displayOrder = Number(data.display_order ?? 0);
     const isActive = data.is_active !== undefined ? Number(data.is_active) : 1;
 
@@ -72,6 +91,10 @@ export class HookahService {
             price_lbp = ?,
             refill_price_usd = ?,
             refill_price_lbp = ?,
+            cost_usd = ?,
+            cost_lbp = ?,
+            refill_cost_usd = ?,
+            refill_cost_lbp = ?,
             display_order = ?,
             is_active = ?,
             updated_at = ?
@@ -84,6 +107,10 @@ export class HookahService {
           priceLbp,
           refillPriceUsd,
           refillPriceLbp,
+          costUsd,
+          costLbp,
+          refillCostUsd,
+          refillCostLbp,
           displayOrder,
           isActive,
           now,
@@ -95,8 +122,9 @@ export class HookahService {
         .prepare(`
           INSERT INTO hookah_flavors (
             id, name_en, name_ar, price_usd, price_lbp, refill_price_usd, refill_price_lbp,
+            cost_usd, cost_lbp, refill_cost_usd, refill_cost_lbp,
             display_order, is_active, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           id,
@@ -106,6 +134,10 @@ export class HookahService {
           priceLbp,
           refillPriceUsd,
           refillPriceLbp,
+          costUsd,
+          costLbp,
+          refillCostUsd,
+          refillCostLbp,
           displayOrder,
           isActive,
           now,
@@ -115,7 +147,7 @@ export class HookahService {
     }
 
     // Ensure product records in products table for Full and Refill to guarantee foreign key integrity
-    this.ensureProductRecords(id, nameEn, nameAr, priceUsd, refillPriceUsd);
+    this.ensureProductRecords(id, nameEn, nameAr, priceUsd, refillPriceUsd, costUsd, refillCostUsd);
 
     return this.db.prepare('SELECT * FROM hookah_flavors WHERE id = ?').get(id) as HookahFlavorEntity;
   }
@@ -131,7 +163,15 @@ export class HookahService {
     try {
       const flavors = this.db.prepare('SELECT * FROM hookah_flavors').all() as HookahFlavorEntity[];
       for (const flv of flavors) {
-        this.ensureProductRecords(flv.id, flv.name_en, flv.name_ar, flv.price_usd, flv.refill_price_usd);
+        this.ensureProductRecords(
+          flv.id,
+          flv.name_en,
+          flv.name_ar,
+          flv.price_usd,
+          flv.refill_price_usd,
+          flv.cost_usd || 0,
+          flv.refill_cost_usd || 0,
+        );
       }
 
       // Also clean up any lingering raw product records whose name_en starts with 'hookah-'
@@ -170,6 +210,8 @@ export class HookahService {
     nameAr: string,
     priceUsd: number,
     refillPriceUsd: number,
+    costUsd = 0,
+    refillCostUsd = 0,
   ): void {
     try {
       let defaultUnit = this.db.prepare('SELECT id FROM units LIMIT 1').get() as { id: string } | undefined;
@@ -180,13 +222,15 @@ export class HookahService {
       const fullSku = `HK-${flavorId.slice(-6).toUpperCase()}-F`;
       this.db.prepare(`
         INSERT INTO products (
-          id, sku, primary_barcode, name_en, name_ar, product_type, selling_price, purchase_cost,
+          id, sku, primary_barcode, name_en, name_ar, product_type, selling_price, purchase_cost, avg_cost,
           category_id, base_unit_id, is_active
-        ) VALUES (?, ?, ?, ?, ?, 'Service', ?, 0, 'cat-shisha', ?, 1)
+        ) VALUES (?, ?, ?, ?, ?, 'Service', ?, ?, ?, 'cat-shisha', ?, 1)
         ON CONFLICT(id) DO UPDATE SET
           name_en = excluded.name_en,
           name_ar = excluded.name_ar,
           selling_price = excluded.selling_price,
+          purchase_cost = excluded.purchase_cost,
+          avg_cost = excluded.avg_cost,
           category_id = 'cat-shisha',
           product_type = 'Service',
           is_active = 1
@@ -197,6 +241,8 @@ export class HookahService {
         `💨 Hookah: ${nameEn}`,
         `💨 أركيلة: ${nameAr}`,
         priceUsd,
+        costUsd,
+        costUsd,
         unitId,
       );
 
@@ -205,13 +251,15 @@ export class HookahService {
       const refillSku = `HK-${flavorId.slice(-6).toUpperCase()}-R`;
       this.db.prepare(`
         INSERT INTO products (
-          id, sku, primary_barcode, name_en, name_ar, product_type, selling_price, purchase_cost,
+          id, sku, primary_barcode, name_en, name_ar, product_type, selling_price, purchase_cost, avg_cost,
           category_id, base_unit_id, is_active
-        ) VALUES (?, ?, ?, ?, ?, 'Service', ?, 0, 'cat-shisha', ?, 1)
+        ) VALUES (?, ?, ?, ?, ?, 'Service', ?, ?, ?, 'cat-shisha', ?, 1)
         ON CONFLICT(id) DO UPDATE SET
           name_en = excluded.name_en,
           name_ar = excluded.name_ar,
           selling_price = excluded.selling_price,
+          purchase_cost = excluded.purchase_cost,
+          avg_cost = excluded.avg_cost,
           category_id = 'cat-shisha',
           product_type = 'Service',
           is_active = 1
@@ -222,6 +270,8 @@ export class HookahService {
         `💨 Refill: ${nameEn}`,
         `💨 راس: ${nameAr}`,
         refillPriceUsd,
+        refillCostUsd,
+        refillCostUsd,
         unitId,
       );
     } catch {

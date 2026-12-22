@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { useReportsStore } from '@stores/useReportsStore';
 import { useAuthStore } from '@stores/useAuthStore';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
+import { formatLBP } from '@renderer/utils/currency';
 import { Card } from '@components/ui/Card';
 import { Input } from '@components/ui/Input';
 import {
@@ -18,6 +20,8 @@ export const ReportsDashboardPage: React.FC = () => {
     useReportsStore();
 
   const { role } = useAuthStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const fmtLbp = (usd: number) => formatLBP(Math.round((usd || 0) * (usdToLbpRate || 89500)));
   const isOwner = role?.name === 'Owner' || !role;
 
   useEffect(() => {
@@ -63,11 +67,8 @@ export const ReportsDashboardPage: React.FC = () => {
             <span>Gross Revenue</span>
             <DollarSign className="h-4 w-4 text-sky-500" />
           </div>
-          <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100">
-            $
-            {(dashboardMetrics?.grossRevenue || 0).toLocaleString(undefined, {
-              minimumFractionDigits: 2,
-            })}
+          <h3 className="text-xl font-black text-slate-900 dark:text-slate-100 font-mono">
+            {fmtLbp(dashboardMetrics?.grossRevenue || 0)}
           </h3>
           <span className="text-[10px] text-slate-500">
             {dashboardMetrics?.totalTransactions || 0} Paid Transactions
@@ -80,14 +81,11 @@ export const ReportsDashboardPage: React.FC = () => {
               <span>Gross Profit</span>
               <TrendingUp className="h-4 w-4 text-emerald-500" />
             </div>
-            <h3 className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-              $
-              {(dashboardMetrics?.grossProfit || 0).toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-              })}
+            <h3 className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
+              {fmtLbp(dashboardMetrics?.grossProfit || 0)}
             </h3>
-            <span className="text-[10px] text-slate-500">
-              COGS: ${dashboardMetrics?.cogs?.toFixed(2)}
+            <span className="text-[10px] text-slate-500 font-mono">
+              COGS: {fmtLbp(dashboardMetrics?.cogs || 0)}
             </span>
           </Card>
         )}
@@ -97,11 +95,11 @@ export const ReportsDashboardPage: React.FC = () => {
             <span>Average Ticket</span>
             <Receipt className="h-4 w-4 text-amber-500" />
           </div>
-          <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100">
-            ${(dashboardMetrics?.averageSale || 0).toFixed(2)}
+          <h3 className="text-xl font-black text-slate-900 dark:text-slate-100 font-mono">
+            {fmtLbp(dashboardMetrics?.averageSale || 0)}
           </h3>
-          <span className="text-[10px] text-slate-500">
-            Discounts: ${dashboardMetrics?.totalDiscounts?.toFixed(2)}
+          <span className="text-[10px] text-slate-500 font-mono">
+            Discounts: {fmtLbp(dashboardMetrics?.totalDiscounts || 0)}
           </span>
         </Card>
 
@@ -129,7 +127,7 @@ export const ReportsDashboardPage: React.FC = () => {
                   <th className="p-3">Rank</th>
                   <th className="p-3">Product Name</th>
                   <th className="p-3 text-center">Qty Sold</th>
-                  <th className="p-3 text-right">Revenue ($ USD)</th>
+                  <th className="p-3 text-right">Revenue (L.L)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -140,8 +138,8 @@ export const ReportsDashboardPage: React.FC = () => {
                       {p.name_en}
                     </td>
                     <td className="p-3 text-center font-bold">{p.totalQty}</td>
-                    <td className="p-3 text-right font-black text-slate-900 dark:text-slate-100">
-                      ${p.totalAmount.toFixed(2)}
+                    <td className="p-3 text-right font-black text-slate-900 dark:text-slate-100 font-mono">
+                      {fmtLbp(p.totalAmount)}
                     </td>
                   </tr>
                 ))}

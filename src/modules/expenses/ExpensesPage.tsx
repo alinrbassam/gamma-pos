@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useExpenseStore } from '../../renderer/stores/useExpenseStore';
 import { useLanguageStore } from '../../renderer/stores/useLanguageStore';
 import { ExpenseCategory } from '@shared/types';
-import { formatCurrency, formatUSD, formatLBP } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
 import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 import { Button } from '@components/ui/Button';
 import {
@@ -87,7 +87,6 @@ export const ExpensesPage: React.FC = () => {
 
   // Form State
   const [formCategory, setFormCategory] = useState<ExpenseCategory>('Electricity');
-  const [expenseCurrency, setExpenseCurrency] = useState<'USD' | 'LBP'>('USD');
   const [formAmount, setFormAmount] = useState('');
   const [formDate, setFormDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formDescription, setFormDescription] = useState('');
@@ -150,8 +149,7 @@ export const ExpensesPage: React.FC = () => {
     }
 
     const effectiveRate = usdToLbpRate || 89500;
-    const finalAmountUsd =
-      expenseCurrency === 'LBP' ? Math.round((parsed / effectiveRate) * 100) / 100 : parsed;
+    const finalAmountUsd = parsed / effectiveRate;
 
     setIsSubmitting(true);
     try {
@@ -160,10 +158,7 @@ export const ExpensesPage: React.FC = () => {
         title: formDescription.trim() || formCategory,
         amount: finalAmountUsd,
         expenseDate: formDate,
-        notes:
-          expenseCurrency === 'LBP'
-            ? `${formDescription.trim() ? formDescription.trim() + ' • ' : ''}(${Math.round(parsed).toLocaleString('en-US')} L.L)`
-            : formDescription.trim() || undefined,
+        notes: formDescription.trim() || undefined,
         paymentMethod: formPaymentMethod as any,
       });
 
@@ -239,8 +234,8 @@ export const ExpensesPage: React.FC = () => {
             </span>
             <TrendingDown className="h-5 w-5" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400">
-            {formatCurrency(kpiMetrics.overall)}
+          <div className="text-xl sm:text-2xl font-black font-mono text-rose-400">
+            {formatLBP(Math.round(kpiMetrics.overall * (usdToLbpRate || 89500)))}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
             {language === 'ar' ? 'تخصم تلقائياً من الأرباح' : 'Deducted from net profit'}
@@ -255,8 +250,8 @@ export const ExpensesPage: React.FC = () => {
             </span>
             <Snowflake className="h-5 w-5" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-cyan-300">
-            {formatCurrency(kpiMetrics.iceTotal)}
+          <div className="text-xl sm:text-2xl font-black font-mono text-cyan-300">
+            {formatLBP(Math.round(kpiMetrics.iceTotal * (usdToLbpRate || 89500)))}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
             {language === 'ar' ? 'تبريد وحفظ البضاعة' : 'Refrigeration & cooling'}
@@ -271,8 +266,8 @@ export const ExpensesPage: React.FC = () => {
             </span>
             <Zap className="h-5 w-5" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-amber-300">
-            {formatCurrency(kpiMetrics.elecTotal)}
+          <div className="text-xl sm:text-2xl font-black font-mono text-amber-300">
+            {formatLBP(Math.round(kpiMetrics.elecTotal * (usdToLbpRate || 89500)))}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
             {language === 'ar' ? 'غرف التبريد والإنارة' : 'Freezers & lighting'}
@@ -287,8 +282,8 @@ export const ExpensesPage: React.FC = () => {
             </span>
             <Droplet className="h-5 w-5" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-blue-300">
-            {formatCurrency(kpiMetrics.waterTotal)}
+          <div className="text-xl sm:text-2xl font-black font-mono text-blue-300">
+            {formatLBP(Math.round(kpiMetrics.waterTotal * (usdToLbpRate || 89500)))}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
             {language === 'ar' ? 'استخدام المحل والنظافة' : 'Store utilities & cleaning'}
@@ -370,8 +365,7 @@ export const ExpensesPage: React.FC = () => {
                       {item.payment_method || 'Cash'}
                     </td>
                     <td className="p-3.5 font-mono">
-                      <div className="font-black text-sm text-rose-400">{formatUSD(item.amount)}</div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="font-black text-sm text-rose-400">
                         {formatLBP(Math.round(item.amount * (usdToLbpRate || 89500)))}
                       </div>
                     </td>
@@ -448,70 +442,29 @@ export const ExpensesPage: React.FC = () => {
                 </select>
               </div>
 
-              {/* Currency Selector */}
-              <div className="flex items-center justify-between pb-1">
-                <label className="block text-xs font-bold text-slate-300">
-                  {language === 'ar' ? 'عملة تسجيل المصروف:' : 'Expense Currency:'}
-                </label>
-                <div className="flex bg-[#0B1120] p-1 rounded-xl border border-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => setExpenseCurrency('USD')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      expenseCurrency === 'USD'
-                        ? 'bg-rose-500 text-white shadow-xs'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    💵 {language === 'ar' ? 'بالدولار ($ USD)' : 'USD ($)'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setExpenseCurrency('LBP')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      expenseCurrency === 'LBP'
-                        ? 'bg-rose-500 text-white shadow-xs'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    🇱🇧 {language === 'ar' ? 'بالليرة (L.L)' : 'LBP (L.L)'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Amount */}
+              {/* Amount (LBP Only) */}
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1">
-                  {expenseCurrency === 'USD'
-                    ? language === 'ar' ? 'المبلغ بالدولار ($ USD):' : 'Amount ($ USD):'
-                    : language === 'ar' ? 'المبلغ بالليرة اللبنانية (L.L):' : 'Amount in Lebanese (L.L):'}
+                  {language === 'ar' ? 'المبلغ بالليرة اللبنانية (L.L):' : 'Amount in Lebanese (L.L):'}
                 </label>
                 <div className="relative">
                   <input
                     type="text"
-                    inputMode="decimal"
+                    inputMode="numeric"
                     value={formAmount}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/[^0-9.,]/g, '');
+                      const val = e.target.value.replace(/[^0-9]/g, '');
                       setFormAmount(val);
                     }}
-                    placeholder={expenseCurrency === 'USD' ? 'e.g. 50 or 12.5' : 'e.g. 200000 or 450000'}
+                    placeholder="e.g. 200000 or 450000"
                     className="w-full px-3.5 py-2.5 bg-[#0B1120] border border-slate-700 rounded-xl text-lg font-black font-mono text-white focus:outline-none focus:border-rose-500"
                     autoFocus
                     required
                   />
                   <span className="absolute right-3 rtl:right-auto rtl:left-3 top-3 text-xs text-rose-400 font-bold">
-                    {expenseCurrency === 'USD' ? 'USD ($)' : 'L.L'}
+                    L.L
                   </span>
                 </div>
-                {/* Live Currency Conversion Preview */}
-                {parseFloat(formAmount.replace(',', '.')) > 0 && (
-                  <p className="text-[11px] font-bold text-emerald-400 mt-1">
-                    {expenseCurrency === 'USD'
-                      ? `≈ ${Math.round((parseFloat(formAmount.replace(',', '.')) || 0) * (usdToLbpRate || 89500)).toLocaleString('en-US')} L.L ($1 = ${(usdToLbpRate || 89500).toLocaleString('en-US')} L.L)`
-                      : `≈ $${((parseFloat(formAmount.replace(',', '.')) || 0) / (usdToLbpRate || 89500)).toFixed(2)} USD ($1 = ${(usdToLbpRate || 89500).toLocaleString('en-US')} L.L)`}
-                  </p>
-                )}
               </div>
 
               {/* Date */}

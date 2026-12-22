@@ -4,11 +4,14 @@ import { useAuthStore } from '@stores/useAuthStore';
 import { Card } from '@components/ui/Card';
 import { Table, Column } from '@components/ui/Table';
 import { Boxes } from 'lucide-react';
-import { formatCurrency } from '@renderer/utils/currency';
+import { formatLBP } from '@renderer/utils/currency';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 
 export const InventoryReportPage: React.FC = () => {
   const { inventoryData, loadInventoryReport } = useReportsStore();
   const { role } = useAuthStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const fmtLbp = (usd: number) => formatLBP(Math.round((usd || 0) * (usdToLbpRate || 89500)));
   const isOwner = role?.name === 'Owner' || !role;
 
   useEffect(() => {
@@ -33,29 +36,29 @@ export const InventoryReportPage: React.FC = () => {
     },
     {
       key: 'selling_price',
-      header: 'Retail Price ($ USD)',
-      render: (r) => <span>{formatCurrency(Number(r.selling_price))}</span>,
+      header: 'Retail Price (L.L)',
+      render: (r) => <span className="font-mono">{fmtLbp(Number(r.selling_price))}</span>,
     },
     {
       key: 'total_retail_value',
-      header: 'Total Retail Value ($ USD)',
-      render: (r) => <span className="font-bold">{formatCurrency(Number(r.total_retail_value))}</span>,
+      header: 'Total Retail Value (L.L)',
+      render: (r) => <span className="font-bold font-mono">{fmtLbp(Number(r.total_retail_value))}</span>,
     },
     ...(isOwner
       ? [
           {
             key: 'avg_cost',
-            header: 'Avg Cost ($ USD)',
+            header: 'Avg Cost (L.L)',
             render: (r: Record<string, unknown>) => (
-              <span>{formatCurrency(Number(r.avg_cost || 0))}</span>
+              <span className="font-mono">{fmtLbp(Number(r.avg_cost || 0))}</span>
             ),
           },
           {
             key: 'total_cost_value',
-            header: 'Total Cost Valuation ($ USD)',
+            header: 'Total Cost Valuation (L.L)',
             render: (r: Record<string, unknown>) => (
-              <span className="font-black text-emerald-600 dark:text-emerald-400">
-                {formatCurrency(Number(r.total_cost_value || 0))}
+              <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                {fmtLbp(Number(r.total_cost_value || 0))}
               </span>
             ),
           },

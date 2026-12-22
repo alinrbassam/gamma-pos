@@ -98,12 +98,12 @@ export class PlaystationService {
         const hoursFraction = elapsedSeconds / 3600;
 
         const gamingTotalLbp = Math.round(hoursFraction * activeSessionRow.hourly_rate_lbp);
-        const gamingTotalUsd = rates.usdToLbpRate > 0 ? Math.round((gamingTotalLbp / rates.usdToLbpRate) * 100) / 100 : 0;
+        const gamingTotalUsd = rates.usdToLbpRate > 0 ? Math.round((gamingTotalLbp / rates.usdToLbpRate) * 1e6) / 1e6 : 0;
 
         const ordersTotalUsd = mappedItems.reduce((acc, it) => acc + it.lineTotalUsd, 0);
         const ordersTotalLbp = Math.round(ordersTotalUsd * rates.usdToLbpRate);
 
-        const grandTotalUsd = Math.round((gamingTotalUsd + ordersTotalUsd) * 100) / 100;
+        const grandTotalUsd = Math.round((gamingTotalUsd + ordersTotalUsd) * 1e6) / 1e6;
         const grandTotalLbp = gamingTotalLbp + ordersTotalLbp;
 
         activeSession = {
@@ -170,7 +170,7 @@ export class PlaystationService {
         ? params.customHourlyRateLbp
         : rates.ratePerPlayerHourLbp * playersCount;
     const hourlyRateUsd =
-      rates.usdToLbpRate > 0 ? Math.round((hourlyRateLbp / rates.usdToLbpRate) * 100) / 100 : 0;
+      rates.usdToLbpRate > 0 ? Math.round((hourlyRateLbp / rates.usdToLbpRate) * 1e6) / 1e6 : 0;
 
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -237,7 +237,7 @@ export class PlaystationService {
 
     const id = crypto.randomUUID();
     const qty = Math.max(1, params.quantity || 1);
-    const lineTotal = Math.round(qty * params.unitPriceUsd * 100) / 100;
+    const lineTotal = Math.round(qty * params.unitPriceUsd * 1e6) / 1e6;
     const now = new Date().toISOString();
 
     this.db
@@ -295,14 +295,14 @@ export class PlaystationService {
       gamingTotalLbp = Math.round(customGamingLbp);
       gamingTotalUsd =
         customGamingUsd !== undefined && customGamingUsd >= 0
-          ? Math.round(customGamingUsd * 100) / 100
+          ? Math.round(customGamingUsd * 1e6) / 1e6
           : rates.usdToLbpRate > 0
-          ? Math.round((gamingTotalLbp / rates.usdToLbpRate) * 100) / 100
+          ? Math.round((gamingTotalLbp / rates.usdToLbpRate) * 1e6) / 1e6
           : 0;
     } else {
       gamingTotalLbp = Math.round(billedHours * session.hourly_rate_lbp);
       gamingTotalUsd =
-        rates.usdToLbpRate > 0 ? Math.round((gamingTotalLbp / rates.usdToLbpRate) * 100) / 100 : 0;
+        rates.usdToLbpRate > 0 ? Math.round((gamingTotalLbp / rates.usdToLbpRate) * 1e6) / 1e6 : 0;
     }
 
     const items = this.db
@@ -312,7 +312,7 @@ export class PlaystationService {
     const ordersTotalUsd = items.reduce((acc, it) => acc + (it.line_total_usd || 0), 0);
     const ordersTotalLbp = Math.round(ordersTotalUsd * rates.usdToLbpRate);
 
-    const grandTotalUsd = Math.round((gamingTotalUsd + ordersTotalUsd) * 100) / 100;
+    const grandTotalUsd = Math.round((gamingTotalUsd + ordersTotalUsd) * 1e6) / 1e6;
     const grandTotalLbp = gamingTotalLbp + ordersTotalLbp;
 
     const endNow = new Date().toISOString();
@@ -470,7 +470,7 @@ export class PlaystationService {
 
       if (existing) {
         const newQty = existing.quantity + it.quantity;
-        const newLineTotal = Math.round(newQty * existing.unit_price_usd * 100) / 100;
+        const newLineTotal = Math.round(newQty * existing.unit_price_usd * 1e6) / 1e6;
         this.db
           .prepare('UPDATE dine_in_tab_items SET quantity = ?, line_total_usd = ? WHERE id = ?')
           .run(newQty, newLineTotal, existing.id);
@@ -615,7 +615,11 @@ export class PlaystationService {
       // 4. Insert attached cafeteria items if any into sales_order_items
       for (const it of sessionData.items) {
         const orderItemId = crypto.randomUUID();
-        let prod = this.db.prepare('SELECT base_unit_id FROM products WHERE id = ?').get(it.productId) as { base_unit_id?: string } | undefined;
+        let prod = this.db
+          .prepare('SELECT base_unit_id, avg_cost, purchase_cost FROM products WHERE id = ?')
+          .get(it.productId) as
+          | { base_unit_id?: string; avg_cost?: number; purchase_cost?: number }
+          | undefined;
         if (!prod) {
           try {
             this.db.prepare(`
@@ -630,18 +634,23 @@ export class PlaystationService {
               it.unitPriceUsd || 0,
               unitId,
             );
-            prod = this.db.prepare('SELECT base_unit_id FROM products WHERE id = ?').get(it.productId) as { base_unit_id?: string } | undefined;
+            prod = this.db
+              .prepare('SELECT base_unit_id, avg_cost, purchase_cost FROM products WHERE id = ?')
+              .get(it.productId) as
+              | { base_unit_id?: string; avg_cost?: number; purchase_cost?: number }
+              | undefined;
           } catch {
             // ignore
           }
         }
         const itemUnitId = prod?.base_unit_id || unitId;
+        const itemCostPrice = prod?.avg_cost || prod?.purchase_cost || 0;
         this.db
           .prepare(`
             INSERT INTO sales_order_items (
               id, sale_id, product_id, unit_id, quantity, unit_price, cost_price,
               line_total, discount, tax_rate, tax_amount
-            ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 0)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)
           `)
           .run(
             orderItemId,
@@ -650,6 +659,7 @@ export class PlaystationService {
             itemUnitId,
             it.quantity,
             it.unitPriceUsd,
+            itemCostPrice,
             it.lineTotalUsd,
           );
       }

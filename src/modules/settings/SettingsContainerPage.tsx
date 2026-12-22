@@ -56,7 +56,7 @@ export const SettingsContainerPage: React.FC = () => {
     },
     {
       id: 'regional',
-      label: language === 'ar' ? 'العملة والتنسيق' : 'Currency & Region',
+      label: language === 'ar' ? 'تسعيرة البلايستيشن والعملة' : 'PlayStation & Currency',
       icon: Coins,
     },
     {

@@ -12,7 +12,7 @@ import { POSHoldSaveModal } from './POSHoldSaveModal';
 import { ThermalReceiptModal } from './ThermalReceiptModal';
 import { POSTouchNumpad } from './POSTouchNumpad';
 import { DailyCloseoutModal } from './DailyCloseoutModal';
-import { formatUSD, formatLBP } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
 import {
   Search,
   ShoppingCart,
@@ -633,11 +633,11 @@ export const POSTerminalPage: React.FC = () => {
     cart.forEach((item) => {
       const rawLineSubUsd = item.quantity * item.unitPrice;
       const lineSubLbp = normalizeLbpAmount(rawLineSubUsd, usdToLbpRate);
-      const lineSub = Math.round(rawLineSubUsd * 100) / 100;
+      const lineSub = Math.round(rawLineSubUsd * 1e6) / 1e6;
       // Per user instruction: discount is ONLY on total receipt, not on item
       const lineDisc = 0;
       const taxable = Math.max(0, lineSub - lineDisc);
-      const tax = Math.round(taxable * (item.taxRate / 100) * 100) / 100;
+      const tax = Math.round(taxable * (item.taxRate / 100) * 1e6) / 1e6;
 
       subtotal += lineSub;
       subtotalLbp += lineSubLbp;
@@ -649,7 +649,7 @@ export const POSTerminalPage: React.FC = () => {
 
     // Exact sum of LBP line subtotals prevents 2-decimal truncation discrepancy
     const grandTotalLbp = Math.max(0, subtotalLbp - discountLbp + taxTotalLbp);
-    const grandTotal = Math.max(0, Math.round((subtotal - orderDiscount + taxTotal) * 100) / 100);
+    const grandTotal = Math.max(0, Math.round((subtotal - orderDiscount + taxTotal) * 1e6) / 1e6);
     return { subtotal, subtotalLbp, taxTotal, grandTotal, grandTotalLbp };
   };
 
@@ -980,7 +980,7 @@ export const POSTerminalPage: React.FC = () => {
                       >
                         <span className="text-[11px]">{language === 'ar' ? '💨 نفس كامل' : '💨 Full'}</span>
                         <span className="text-[9px] opacity-90 font-mono mt-0.5">
-                          ${Number(flv.price_usd).toFixed(2)}
+                          {formatLBP(flv.price_lbp)}
                         </span>
                       </button>
 
@@ -991,7 +991,7 @@ export const POSTerminalPage: React.FC = () => {
                       >
                         <span className="text-[11px]">{language === 'ar' ? '🔄 تغيير راس' : '🔄 Refill'}</span>
                         <span className="text-[9px] opacity-90 font-mono mt-0.5">
-                          ${Number(flv.refill_price_usd).toFixed(2)}
+                          {formatLBP(flv.refill_price_lbp)}
                         </span>
                       </button>
                     </div>
@@ -1011,7 +1011,7 @@ export const POSTerminalPage: React.FC = () => {
             </p>
             <p className="text-xs text-slate-400 mt-1 max-w-sm">
               {language === 'ar'
-                ? 'يمكنك إضافة المشروبات والوجبات وتحديد أسعارها بالدولار من شاشة إدارة المخزون.'
+                ? 'يمكنك إضافة المشروبات والوجبات وتحديد أسعارها بالليرة اللبنانية من شاشة إدارة المخزون.'
                 : 'You can add cafeteria beverages and food items in the Inventory section.'}
             </p>
           </div>
@@ -1052,9 +1052,6 @@ export const POSTerminalPage: React.FC = () => {
                     <div className="flex flex-col">
                       <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 font-mono tracking-tight leading-none">
                         {formatLBP(priceLbp)}
-                      </span>
-                      <span className="text-[10px] font-semibold text-slate-400 font-mono mt-0.5">
-                        {formatUSD(priceUsd)}
                       </span>
                     </div>
                     <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-[#1A1C21] group-hover:bg-[#C83818] text-slate-400 group-hover:text-white flex items-center justify-center text-xs font-black transition-all shadow-xs">
@@ -1132,9 +1129,6 @@ export const POSTerminalPage: React.FC = () => {
                   <div className="text-right shrink-0">
                     <span className="text-emerald-600 dark:text-emerald-400 font-mono text-xs sm:text-sm font-bold block">
                       {formatLBP(lineSubLbp)}
-                    </span>
-                    <span className="text-[9px] text-slate-400 font-mono font-medium block">
-                      {formatUSD(lineSubUsd)}
                     </span>
                   </div>
                 </div>
@@ -1235,13 +1229,6 @@ export const POSTerminalPage: React.FC = () => {
                       />
                       <span className="text-[9px] text-slate-400 font-bold select-none">L.L</span>
                     </div>
-
-                    <span
-                      className="text-[10px] text-slate-400 font-mono font-bold select-none"
-                      title={language === 'ar' ? 'المعادل بالدولار' : 'Equivalent in USD'}
-                    >
-                      ${item.unitPrice.toFixed(2)}
-                    </span>
                   </div>
 
                   <button
@@ -1275,21 +1262,19 @@ export const POSTerminalPage: React.FC = () => {
         {/* Compact Discount & Hold/Resume Row */}
         <div className="px-3 py-1.5 bg-slate-50/90 dark:bg-[#14161A] border-t border-slate-200 dark:border-[#21242B] flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] text-slate-500 font-semibold">{language === 'ar' ? 'خصم ($):' : 'Disc ($):'}</span>
+            <span className="text-[11px] text-slate-500 font-semibold">{language === 'ar' ? 'خصم (ل.ل):' : 'Disc (L.L):'}</span>
             <input
-              type="number"
-              min="0"
-              step="any"
-              value={orderDiscount}
-              onChange={(e) => setOrderDiscount(parseFloat(e.target.value) || 0)}
-              placeholder="0.00"
-              className="w-14 px-1.5 py-0.5 text-center bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-lg text-xs text-amber-600 font-mono font-bold focus:outline-none focus:border-amber-500"
+              type="text"
+              inputMode="numeric"
+              value={orderDiscount > 0 ? Math.round(orderDiscount * usdToLbpRate).toLocaleString('en-US') : ''}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                const lbp = parseInt(digits, 10) || 0;
+                setOrderDiscount(usdToLbpRate > 0 ? lbp / usdToLbpRate : 0);
+              }}
+              placeholder="0"
+              className="w-20 px-1.5 py-0.5 text-center bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-lg text-xs text-amber-600 font-mono font-bold focus:outline-none focus:border-amber-500"
             />
-            {orderDiscount > 0 && (
-              <span className="text-[10px] text-amber-500 font-mono font-bold">
-                ({formatLBP(Math.round(orderDiscount * usdToLbpRate))})
-              </span>
-            )}
           </div>
           <div className="flex items-center gap-1">
             <button

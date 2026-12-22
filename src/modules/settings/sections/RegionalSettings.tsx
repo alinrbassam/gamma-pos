@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '@components/ui/Button';
-import { DollarSign, Gamepad2, Check, AlertCircle } from 'lucide-react';
+import { Gamepad2, Check, AlertCircle } from 'lucide-react';
 import { useExchangeRateStore } from '../../../renderer/stores/useExchangeRateStore';
 import { formatLBP } from '../../../renderer/utils/currency';
 import { useLanguageStore } from '../../../renderer/stores/useLanguageStore';
@@ -9,7 +9,6 @@ export const RegionalSettings: React.FC = () => {
   const { language } = useLanguageStore();
   const { usdToLbpRate, ratePerPlayerHourLbp, updateRates, fetchRates } = useExchangeRateStore();
 
-  const [dollarRate, setDollarRate] = useState<string>(String(usdToLbpRate));
   const [psRate, setPsRate] = useState<string>(String(ratePerPlayerHourLbp));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,26 +19,15 @@ export const RegionalSettings: React.FC = () => {
   }, [fetchRates]);
 
   useEffect(() => {
-    setDollarRate(String(usdToLbpRate));
     setPsRate(String(ratePerPlayerHourLbp));
-  }, [usdToLbpRate, ratePerPlayerHourLbp]);
+  }, [ratePerPlayerHourLbp]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccess(false);
 
-    const parsedDollar = parseFloat(dollarRate);
     const parsedPs = parseFloat(psRate);
-
-    if (isNaN(parsedDollar) || parsedDollar <= 0) {
-      setError(
-        language === 'ar'
-          ? 'يرجى إدخال سعر صرف صحيح للدولار (مثال: 89500)'
-          : 'Please enter a valid USD to LBP rate (e.g. 89500)',
-      );
-      return;
-    }
 
     if (isNaN(parsedPs) || parsedPs <= 0) {
       setError(
@@ -52,7 +40,7 @@ export const RegionalSettings: React.FC = () => {
 
     setIsSaving(true);
     const ok = await updateRates({
-      usdToLbpRate: parsedDollar,
+      usdToLbpRate: usdToLbpRate || 89500,
       ratePerPlayerHourLbp: parsedPs,
     });
     setIsSaving(false);
@@ -71,13 +59,13 @@ export const RegionalSettings: React.FC = () => {
     <form onSubmit={handleSave} className="space-y-6 max-w-2xl">
       <div>
         <h3 className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-          <DollarSign className="w-5 h-5 text-[#C83818]" />
-          <span>{language === 'ar' ? 'أسعار الصرف وتسعيرة البلايستيشن' : 'Currency Exchange & PlayStation Rates'}</span>
+          <Gamepad2 className="w-5 h-5 text-[#C83818]" />
+          <span>{language === 'ar' ? 'تسعيرة البلايستيشن والعملة' : 'PlayStation Rates & Currency'}</span>
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
           {language === 'ar'
-            ? 'تعديل سعر صرف الليرة اللبنانية وتسعيرة ساعة ألعاب البلايستيشن في جميع أقسام النظام'
-            : 'Configure market Lebanese Pound exchange rate and hourly PlayStation gaming prices'}
+            ? 'تعديل تسعيرة ساعة ألعاب البلايستيشن بالليرة اللبنانية (العملة المعتمدة في النظام: الليرة اللبنانية L.L)'
+            : 'Configure hourly PlayStation gaming prices in Lebanese Pounds (System currency: L.L)'}
         </p>
       </div>
 
@@ -99,46 +87,7 @@ export const RegionalSettings: React.FC = () => {
         </div>
       )}
 
-      {/* 1. USD to LBP Rate Card */}
-      <div className="p-4 bg-white dark:bg-[#141518] rounded-2xl border border-slate-200 dark:border-[#21242B] shadow-xs space-y-3">
-        <div className="flex items-center gap-2">
-          <div className="p-2 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 rounded-lg">
-            <DollarSign className="w-4 h-4" />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              {language === 'ar' ? 'سعر صرف الدولار مقابل الليرة اللبنانية' : 'USD to LBP Market Exchange Rate'}
-            </h4>
-            <span className="text-[10px] text-slate-400">
-              {language === 'ar' ? 'المبلغ بالليرة لكل 1 دولار أمريكي' : 'L.L per 1.00 USD ($1)'}
-            </span>
-          </div>
-        </div>
-
-        <div className="relative">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 font-bold text-sm">
-            $1 =
-          </div>
-          <input
-            type="number"
-            step="any"
-            value={dollarRate}
-            onChange={(e) => setDollarRate(e.target.value)}
-            placeholder="89500"
-            className="w-full pl-12 pr-14 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-slate-900 dark:text-slate-100 font-bold text-sm focus:ring-2 focus:ring-[#C83818] focus:border-[#C83818] focus:outline-none"
-          />
-          <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">
-            L.L
-          </div>
-        </div>
-        <p className="text-[11px] text-slate-500">
-          {language === 'ar'
-            ? 'يستخدم لتحويل أسعار المنتجات في الكاشير والفواتير وحساب الدفع المجزأ (دولار / ليرة).'
-            : 'Used automatically for dual currency product prices, POS checkout, and split cash payments.'}
-        </p>
-      </div>
-
-      {/* 2. PlayStation Hourly Rate Card */}
+      {/* PlayStation Hourly Rate Card */}
       <div className="p-4 bg-white dark:bg-[#141518] rounded-2xl border border-slate-200 dark:border-[#21242B] shadow-xs space-y-3">
         <div className="flex items-center gap-2">
           <div className="p-2 bg-[#C83818]/10 text-[#C83818] rounded-lg">

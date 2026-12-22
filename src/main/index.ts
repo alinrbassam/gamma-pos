@@ -11,7 +11,7 @@ import { migrationV5 } from './database/migrations/v5_pos';
 import { migrationV6 } from './database/migrations/v6_reports';
 import { migrationV7 } from './database/migrations/v7_commercial';
 import { migrationV8, ensureBorrowColumns } from './database/migrations/v8_expenses_and_borrow';
-import { migrationV9, ensureCafeteriaAndPlaystationColumns } from './database/migrations/v9_cafeteria_and_playstation';
+import { migrationV9, ensureCafeteriaAndPlaystationColumns, reconcileLbpProductPrices } from './database/migrations/v9_cafeteria_and_playstation';
 import { migrationV10, ensureDineInTables } from './database/migrations/v10_dine_in_tables';
 import { migrationV11, ensureHookahLounge } from './database/migrations/v11_hookah_lounge';
 import path from 'path';
@@ -51,6 +51,7 @@ app.whenReady().then(() => {
     ensureCafeteriaAndPlaystationColumns(db);
     ensureDineInTables(db);
     ensureHookahLounge(db);
+    reconcileLbpProductPrices(db);
 
     logger.info('App', 'Database migrations v2 through v11 executed successfully');
   } catch (err) {

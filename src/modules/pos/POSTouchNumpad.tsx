@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLanguageStore } from '../../renderer/stores/useLanguageStore';
-import { formatUSD, formatLBP } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
 import { CartItem } from '../../renderer/stores/usePOSStore';
 import {
   Delete,
@@ -36,9 +36,9 @@ export const POSTouchNumpad: React.FC<Props> = ({
   onIncrement,
   onDecrement,
   onRemoveItem,
-  grandTotalUsd,
+  grandTotalUsd: _grandTotalUsd,
   grandTotalLbp,
-  usdToLbpRate,
+  usdToLbpRate: _usdToLbpRate,
   onFastPayAndPrint,
   onOpenDetailedPayment,
   cartEmpty,
@@ -130,28 +130,22 @@ export const POSTouchNumpad: React.FC<Props> = ({
 
   const triggerFastCheckout = () => {
     if (cartEmpty || isLoading) return;
-    onFastPayAndPrint(grandTotalUsd, 0, 0, 0);
+    onFastPayAndPrint(0, grandTotalLbp, 0, 0);
   };
 
   return (
     <div className="border-t border-slate-200 dark:border-[#21242B] bg-[#F4F5F7] dark:bg-[#111317] select-none flex flex-col">
-      {/* 1. Large Dual Currency Total Banner (Always Visible) */}
+      {/* 1. Large LBP Total Banner (Always Visible) */}
       <div className="p-2.5 bg-gradient-to-r from-slate-900 via-[#181A20] to-slate-900 text-white flex items-center justify-between border-b border-slate-800 shadow-inner">
         <div className="min-w-0">
           <div className="flex items-center space-x-1.5 rtl:space-x-reverse">
             <span className="text-[10px] text-amber-400 font-black uppercase tracking-wider">
               {isAr ? 'الإجمالي النهائي (ل.ل)' : 'GRAND TOTAL (L.L.)'}
             </span>
-            <span className="text-[9px] bg-amber-500/20 text-amber-300 font-mono px-1.5 py-0.2 rounded border border-amber-500/30">
-              $1 = {usdToLbpRate.toLocaleString()} L.L.
-            </span>
           </div>
           <div className="flex items-baseline space-x-2 rtl:space-x-reverse mt-0.5">
             <span className="text-xl sm:text-2xl font-black font-mono text-emerald-400 tracking-tight">
               {formatLBP(grandTotalLbp)}
-            </span>
-            <span className="text-xs sm:text-sm font-bold font-mono text-slate-300">
-              ({formatUSD(grandTotalUsd)})
             </span>
           </div>
         </div>

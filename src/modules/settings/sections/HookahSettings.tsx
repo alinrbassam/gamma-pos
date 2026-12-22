@@ -4,11 +4,13 @@ import { Button } from '@components/ui/Button';
 import { Input } from '@components/ui/Input';
 import { Dialog } from '@components/ui/Dialog';
 import { useLanguageStore } from '../../../renderer/stores/useLanguageStore';
+import { useExchangeRateStore } from '../../../renderer/stores/useExchangeRateStore';
 import { HookahFlavorEntity } from '../../../shared/types';
 import { Plus, Edit2, Trash2, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 
 export const HookahSettings: React.FC = () => {
   const { language } = useLanguageStore();
+  const { usdToLbpRate } = useExchangeRateStore();
   const [flavors, setFlavors] = useState<HookahFlavorEntity[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -19,10 +21,10 @@ export const HookahSettings: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formNameEn, setFormNameEn] = useState('');
   const [formNameAr, setFormNameAr] = useState('');
-  const [formPriceUsd, setFormPriceUsd] = useState('5.00');
   const [formPriceLbp, setFormPriceLbp] = useState('450000');
-  const [formRefillPriceUsd, setFormRefillPriceUsd] = useState('3.00');
+  const [formCostLbp, setFormCostLbp] = useState('0');
   const [formRefillPriceLbp, setFormRefillPriceLbp] = useState('270000');
+  const [formRefillCostLbp, setFormRefillCostLbp] = useState('0');
   const [formOrder, setFormOrder] = useState('1');
 
   const fetchFlavors = async () => {
@@ -49,10 +51,10 @@ export const HookahSettings: React.FC = () => {
     setEditingId(null);
     setFormNameEn('');
     setFormNameAr('');
-    setFormPriceUsd('5.00');
     setFormPriceLbp('450000');
-    setFormRefillPriceUsd('3.00');
+    setFormCostLbp('0');
     setFormRefillPriceLbp('270000');
+    setFormRefillCostLbp('0');
     setFormOrder(String(flavors.length + 1));
     setErrorMsg(null);
     setIsModalOpen(true);
@@ -62,10 +64,10 @@ export const HookahSettings: React.FC = () => {
     setEditingId(flv.id);
     setFormNameEn(flv.name_en);
     setFormNameAr(flv.name_ar);
-    setFormPriceUsd(String(flv.price_usd));
     setFormPriceLbp(String(flv.price_lbp));
-    setFormRefillPriceUsd(String(flv.refill_price_usd));
+    setFormCostLbp(String(flv.cost_lbp ?? 0));
     setFormRefillPriceLbp(String(flv.refill_price_lbp));
+    setFormRefillCostLbp(String(flv.refill_cost_lbp ?? 0));
     setFormOrder(String(flv.display_order || 1));
     setErrorMsg(null);
     setIsModalOpen(true);
@@ -80,14 +82,23 @@ export const HookahSettings: React.FC = () => {
 
     try {
       if (window.api?.saveHookahFlavor) {
+        const rate = usdToLbpRate || 89500;
+        const parsedLbp = parseFloat(formPriceLbp) || 0;
+        const parsedCostLbp = parseFloat(formCostLbp) || 0;
+        const parsedRefillLbp = parseFloat(formRefillPriceLbp) || 0;
+        const parsedRefillCostLbp = parseFloat(formRefillCostLbp) || 0;
         const payload: Partial<HookahFlavorEntity> = {
           id: editingId || undefined,
           name_en: formNameEn.trim() || formNameAr.trim(),
           name_ar: formNameAr.trim() || formNameEn.trim(),
-          price_usd: parseFloat(formPriceUsd) || 0,
-          price_lbp: parseFloat(formPriceLbp) || 0,
-          refill_price_usd: parseFloat(formRefillPriceUsd) || 0,
-          refill_price_lbp: parseFloat(formRefillPriceLbp) || 0,
+          price_usd: parsedLbp / rate,
+          price_lbp: parsedLbp,
+          cost_usd: parsedCostLbp / rate,
+          cost_lbp: parsedCostLbp,
+          refill_price_usd: parsedRefillLbp / rate,
+          refill_price_lbp: parsedRefillLbp,
+          refill_cost_usd: parsedRefillCostLbp / rate,
+          refill_cost_lbp: parsedRefillCostLbp,
           display_order: parseInt(formOrder, 10) || 1,
           is_active: 1,
         };
@@ -144,8 +155,8 @@ export const HookahSettings: React.FC = () => {
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
               {language === 'ar'
-                ? 'إدارة نكهات الأراكيل وأسعار النفس الكامل وتغيير الراس بالدولار والليرة اللبنانية. (تبديل الفحم مجاني دائمًا).'
-                : 'Manage hookah flavors, full shisha rates, and head refill rates in USD and LBP. (Coal changes are free).'}
+                ? 'إدارة نكهات الأراكيل وأسعار النفس الكامل وتغيير الراس بالليرة اللبنانية. (تبديل الفحم مجاني دائمًا).'
+                : 'Manage hookah flavors, full shisha rates, and head refill rates in LBP. (Coal changes are free).'}
             </p>
           </div>
 
@@ -235,19 +246,19 @@ export const HookahSettings: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <div className="font-bold text-emerald-600 dark:text-emerald-400">
-                        ${Number(flv.price_usd).toFixed(2)}
-                      </div>
-                      <div className="text-xs text-slate-500 font-medium">
+                      <div className="font-bold text-emerald-600 dark:text-emerald-400 font-mono">
                         {formatLbp(flv.price_lbp)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        {language === 'ar' ? 'التكلفة:' : 'Cost:'} {formatLbp(flv.cost_lbp || 0)}
                       </div>
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <div className="font-bold text-amber-600 dark:text-amber-400">
-                        ${Number(flv.refill_price_usd).toFixed(2)}
-                      </div>
-                      <div className="text-xs text-slate-500 font-medium">
+                      <div className="font-bold text-amber-600 dark:text-amber-400 font-mono">
                         {formatLbp(flv.refill_price_lbp)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        {language === 'ar' ? 'التكلفة:' : 'Cost:'} {formatLbp(flv.refill_cost_lbp || 0)}
                       </div>
                     </td>
                     <td className="py-3 px-4 text-center">
@@ -346,24 +357,10 @@ export const HookahSettings: React.FC = () => {
               <span>💨</span>
               {language === 'ar' ? 'سعر الأركيلة كاملة (نفس كامل)' : 'Full Shisha Pricing'}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
-                  {language === 'ar' ? 'بالدولار ($ USD)' : 'Price USD ($)'}
-                </label>
-                <Input
-                  type="number"
-                  step="0.25"
-                  min="0"
-                  value={formPriceUsd}
-                  onChange={(e) => setFormPriceUsd(e.target.value)}
-                  placeholder="5.00"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
-                  {language === 'ar' ? 'بالليرة اللبنانية (LBP)' : 'Price LBP (ليرة)'}
+                  {language === 'ar' ? 'سعر البيع بالليرة (L.L) *' : 'Selling Price (L.L) *'}
                 </label>
                 <Input
                   type="number"
@@ -375,6 +372,19 @@ export const HookahSettings: React.FC = () => {
                   required
                 />
               </div>
+              <div>
+                <label className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
+                  {language === 'ar' ? 'التكلفة بالليرة (L.L)' : 'Cost (L.L)'}
+                </label>
+                <Input
+                  type="number"
+                  step="5000"
+                  min="0"
+                  value={formCostLbp}
+                  onChange={(e) => setFormCostLbp(e.target.value)}
+                  placeholder="150000"
+                />
+              </div>
             </div>
           </div>
 
@@ -384,24 +394,10 @@ export const HookahSettings: React.FC = () => {
               <span>🔄</span>
               {language === 'ar' ? 'سعر تغيير الراس (تجديد رأس)' : 'Head Refill Pricing'}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
-                  {language === 'ar' ? 'بالدولار ($ USD)' : 'Refill USD ($)'}
-                </label>
-                <Input
-                  type="number"
-                  step="0.25"
-                  min="0"
-                  value={formRefillPriceUsd}
-                  onChange={(e) => setFormRefillPriceUsd(e.target.value)}
-                  placeholder="3.00"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
-                  {language === 'ar' ? 'بالليرة اللبنانية (LBP)' : 'Refill LBP (ليرة)'}
+                  {language === 'ar' ? 'سعر تغيير الراس (L.L) *' : 'Refill Price (L.L) *'}
                 </label>
                 <Input
                   type="number"
@@ -411,6 +407,19 @@ export const HookahSettings: React.FC = () => {
                   onChange={(e) => setFormRefillPriceLbp(e.target.value)}
                   placeholder="270000"
                   required
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
+                  {language === 'ar' ? 'تكلفة تغيير الراس (L.L)' : 'Refill Cost (L.L)'}
+                </label>
+                <Input
+                  type="number"
+                  step="5000"
+                  min="0"
+                  value={formRefillCostLbp}
+                  onChange={(e) => setFormRefillCostLbp(e.target.value)}
+                  placeholder="100000"
                 />
               </div>
             </div>

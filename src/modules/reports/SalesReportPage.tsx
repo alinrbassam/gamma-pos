@@ -7,11 +7,14 @@ import { Badge } from '@components/ui/Badge';
 import { Input } from '@components/ui/Input';
 import { Receipt, Download } from 'lucide-react';
 import { formatDateTime } from '@utils/date';
-import { formatCurrency } from '@renderer/utils/currency';
+import { formatLBP } from '@renderer/utils/currency';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 
 export const SalesReportPage: React.FC = () => {
   const { startDate, endDate, setDateRange, salesData, loadSalesReport, exportCsv } =
     useReportsStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const fmtLbp = (usd: number) => formatLBP(Math.round((usd || 0) * (usdToLbpRate || 89500)));
   const [paymentMethod, setPaymentMethod] = useState('');
 
   useEffect(() => {
@@ -50,18 +53,18 @@ export const SalesReportPage: React.FC = () => {
     },
     {
       key: 'subtotal',
-      header: 'Subtotal ($ USD)',
-      render: (r) => <span>{formatCurrency(Number(r.subtotal))}</span>,
+      header: 'Subtotal (L.L)',
+      render: (r) => <span className="font-mono">{fmtLbp(Number(r.subtotal))}</span>,
     },
     {
       key: 'tax_total',
-      header: 'Tax ($ USD)',
-      render: (r) => <span>{formatCurrency(Number(r.tax_total))}</span>,
+      header: 'Tax (L.L)',
+      render: (r) => <span className="font-mono">{fmtLbp(Number(r.tax_total))}</span>,
     },
     {
       key: 'grand_total',
-      header: 'Grand Total ($ USD)',
-      render: (r) => <span className="font-black">{formatCurrency(Number(r.grand_total))}</span>,
+      header: 'Grand Total (L.L)',
+      render: (r) => <span className="font-black font-mono">{fmtLbp(Number(r.grand_total))}</span>,
     },
     {
       key: 'payment_status',

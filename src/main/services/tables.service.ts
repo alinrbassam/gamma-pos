@@ -108,7 +108,7 @@ export class TablesService {
       }
 
       const items = itemsByTabId.get(rawTab.id) || [];
-      const total_usd = Math.round(items.reduce((sum, it) => sum + (it.line_total_usd || 0), 0) * 100) / 100;
+      const total_usd = Math.round(items.reduce((sum, it) => sum + (it.line_total_usd || 0), 0) * 1e6) / 1e6;
       const total_lbp = Math.round(total_usd * rates.usdToLbpRate);
 
       const openedMs = new Date(rawTab.opened_at).getTime();
@@ -449,7 +449,7 @@ export class TablesService {
 
     if (existing) {
       const newQty = existing.quantity + qty;
-      const newLineTotal = Math.round(newQty * unitPrice * 100) / 100;
+      const newLineTotal = Math.round(newQty * unitPrice * 1e6) / 1e6;
       this.db
         .prepare(`
           UPDATE dine_in_tab_items
@@ -465,7 +465,7 @@ export class TablesService {
       };
     } else {
       const itemId = `titem-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-      const lineTotal = Math.round(qty * unitPrice * 100) / 100;
+      const lineTotal = Math.round(qty * unitPrice * 1e6) / 1e6;
       const nowIso = new Date().toISOString();
 
       this.db
@@ -524,7 +524,7 @@ export class TablesService {
       throw new Error('Item not found');
     }
 
-    const lineTotal = Math.round(quantity * item.unit_price_usd * 100) / 100;
+    const lineTotal = Math.round(quantity * item.unit_price_usd * 1e6) / 1e6;
     this.db
       .prepare('UPDATE dine_in_tab_items SET quantity = ?, line_total_usd = ? WHERE id = ?')
       .run(quantity, lineTotal, itemId);
@@ -645,7 +645,7 @@ export class TablesService {
 
         if (existing) {
           const newQty = existing.quantity + item.quantity;
-          const newLineTotal = Math.round(newQty * existing.unit_price_usd * 100) / 100;
+          const newLineTotal = Math.round(newQty * existing.unit_price_usd * 1e6) / 1e6;
           this.db
             .prepare('UPDATE dine_in_tab_items SET quantity = ?, line_total_usd = ? WHERE id = ?')
             .run(newQty, newLineTotal, existing.id);
@@ -815,7 +815,7 @@ export class TablesService {
       return { success: true, message: 'Empty tab closed' };
     }
 
-    const grandTotalUsd = Math.round(items.reduce((sum, it) => sum + it.line_total_usd, 0) * 100) / 100;
+    const grandTotalUsd = Math.round(items.reduce((sum, it) => sum + it.line_total_usd, 0) * 1e6) / 1e6;
     const saleId = crypto.randomUUID();
     const invoiceNumber = this.numberingService.generateNextNumber('inv');
     const now = new Date().toISOString();
@@ -880,7 +880,7 @@ export class TablesService {
     const insertItem = this.db.prepare(`
       INSERT INTO sales_order_items (
         id, sale_id, product_id, unit_id, quantity, unit_price, cost_price, discount, tax_rate, tax_amount, line_total
-      ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?)
     `);
 
     const insertPayment = this.db.prepare(`
@@ -916,7 +916,11 @@ export class TablesService {
       // 2. Insert items
       for (const it of items) {
         // Ensure product exists in products table before inserting to prevent foreign key errors
-        let prod = this.db.prepare('SELECT id, base_unit_id FROM products WHERE id = ?').get(it.product_id) as { id: string; base_unit_id: string } | undefined;
+        let prod = this.db
+          .prepare('SELECT id, base_unit_id, avg_cost, purchase_cost FROM products WHERE id = ?')
+          .get(it.product_id) as
+          | { id: string; base_unit_id: string; avg_cost?: number; purchase_cost?: number }
+          | undefined;
         if (!prod) {
           try {
             this.db.prepare(`
@@ -931,13 +935,18 @@ export class TablesService {
               it.unit_price_usd || 0,
               fallbackUnitId,
             );
-            prod = this.db.prepare('SELECT id, base_unit_id FROM products WHERE id = ?').get(it.product_id) as { id: string; base_unit_id: string } | undefined;
+            prod = this.db
+              .prepare('SELECT id, base_unit_id, avg_cost, purchase_cost FROM products WHERE id = ?')
+              .get(it.product_id) as
+              | { id: string; base_unit_id: string; avg_cost?: number; purchase_cost?: number }
+              | undefined;
           } catch {
             // ignore
           }
         }
 
         const itemUnitId = prod?.base_unit_id || fallbackUnitId;
+        const itemCostPrice = prod?.avg_cost || prod?.purchase_cost || 0;
 
         insertItem.run(
           crypto.randomUUID(),
@@ -946,6 +955,7 @@ export class TablesService {
           itemUnitId,
           it.quantity,
           it.unit_price_usd,
+          itemCostPrice,
           it.line_total_usd,
         );
       }

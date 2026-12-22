@@ -23,7 +23,8 @@ import {
 } from 'lucide-react';
 import { SalesOrderEntity } from '@shared/types';
 import { formatDateTime } from '../utils/date';
-import { formatCurrency } from '../utils/currency';
+import { formatLBP } from '../utils/currency';
+import { useExchangeRateStore } from '../stores/useExchangeRateStore';
 
 interface TopProductItem {
   id: string;
@@ -51,7 +52,9 @@ interface DailySalesTrend {
 export const DashboardPage: React.FC = () => {
   const { t, language } = useLanguageStore();
   const { activeRoleMode } = useAuthStore();
+  const { usdToLbpRate } = useExchangeRateStore();
   const navigate = useNavigate();
+  const formatAmount = (usd: number) => formatLBP(Math.round((usd || 0) * (usdToLbpRate || 89500)));
 
   // Overview is Manager Only: Redirect Cashier directly to POS
   useEffect(() => {
@@ -201,7 +204,7 @@ export const DashboardPage: React.FC = () => {
             if (catRes?.success && catList && catList.length > 0) {
               const catColors = ['bg-[#C83818]', 'bg-amber-500', 'bg-emerald-500', 'bg-sky-500', 'bg-indigo-500', 'bg-rose-500'];
               dynCategories = catList.slice(0, 5).map((c: any, i: number) => {
-                const shareRev = rev > 0 ? Math.round((rev / catList.length) * 100) / 100 : 0;
+                const shareRev = rev > 0 ? Math.round((rev / catList.length) * 1e6) / 1e6 : 0;
                 const pct = rev > 0 ? Math.round(100 / catList.length) : 0;
                 return {
                   id: c.id,
@@ -243,7 +246,7 @@ export const DashboardPage: React.FC = () => {
 
         const realTrend: DailySalesTrend[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => ({
           day: d,
-          amount: Math.round(dayMap[d].amount * 100) / 100,
+          amount: Math.round(dayMap[d].amount * 1e6) / 1e6,
           orders: dayMap[d].orders,
         }));
         setDailyTrend(realTrend);
@@ -396,7 +399,7 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
-              {formatCurrency(stats.totalRevenue)}
+              {formatAmount(stats.totalRevenue)}
             </span>
             <Badge variant="info">
               {stats.ordersCount} {language === 'ar' ? 'فاتورة' : 'orders'}
@@ -416,7 +419,7 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-              {formatCurrency(stats.grossProfit)}
+              {formatAmount(stats.grossProfit)}
             </span>
             <Badge variant="success">
               {stats.profitMargin}% {language === 'ar' ? 'هامش' : 'margin'}
@@ -566,7 +569,7 @@ export const DashboardPage: React.FC = () => {
 
                         <div className="text-right rtl:text-left">
                           <span className="font-black text-slate-900 dark:text-slate-100 font-mono text-sm block">
-                            {formatCurrency(prod.revenue)}
+                            {formatAmount(prod.revenue)}
                           </span>
                           <span className="text-[11px] text-[#C83818] dark:text-[#DF7E63] font-semibold font-mono">
                             {prod.quantitySold} {prod.unit}
@@ -623,7 +626,7 @@ export const DashboardPage: React.FC = () => {
                       <div className="flex justify-between items-center font-bold">
                         <span className="text-slate-800 dark:text-slate-200">{cat.name}</span>
                         <span className="font-mono text-slate-900 dark:text-slate-100">
-                          {formatCurrency(cat.revenue)} ({cat.percentage}%)
+                          {formatAmount(cat.revenue)} ({cat.percentage}%)
                         </span>
                       </div>
                       <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
@@ -680,7 +683,7 @@ export const DashboardPage: React.FC = () => {
                   return (
                     <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
                       <span className="text-[10px] font-bold text-slate-500 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
-                        {formatCurrency(d.amount)}
+                        {formatAmount(d.amount)}
                       </span>
                       <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-t-lg h-28 flex items-end overflow-hidden">
                         <div
@@ -761,7 +764,7 @@ export const DashboardPage: React.FC = () => {
 
                     <div className="text-right rtl:text-left">
                       <span className="font-black text-xs text-emerald-600 dark:text-emerald-400 font-mono block">
-                        {formatCurrency(sale.grand_total || 0)}
+                        {formatAmount(sale.grand_total || 0)}
                       </span>
                       <div className="mt-0.5">
                         <Badge variant="success">

@@ -4,11 +4,14 @@ import { useAuthStore } from '@stores/useAuthStore';
 import { Card } from '@components/ui/Card';
 import { Table, Column } from '@components/ui/Table';
 import { Award } from 'lucide-react';
-import { formatCurrency } from '@renderer/utils/currency';
+import { formatLBP } from '@renderer/utils/currency';
+import { useExchangeRateStore } from '@stores/useExchangeRateStore';
 
 export const ProductReportPage: React.FC = () => {
   const { productData, loadProductReport } = useReportsStore();
   const { role } = useAuthStore();
+  const { usdToLbpRate } = useExchangeRateStore();
+  const fmtLbp = (usd: number) => formatLBP(Math.round((usd || 0) * (usdToLbpRate || 89500)));
   const isOwner = role?.name === 'Owner' || !role;
 
   useEffect(() => {
@@ -35,10 +38,10 @@ export const ProductReportPage: React.FC = () => {
     },
     {
       key: 'total_revenue',
-      header: 'Total Revenue ($ USD)',
+      header: 'Total Revenue (L.L)',
       render: (r) => (
-        <span className="font-black text-slate-900 dark:text-slate-100">
-          {formatCurrency(Number(r.total_revenue))}
+        <span className="font-black text-slate-900 dark:text-slate-100 font-mono">
+          {fmtLbp(Number(r.total_revenue))}
         </span>
       ),
     },
@@ -46,17 +49,17 @@ export const ProductReportPage: React.FC = () => {
       ? [
           {
             key: 'total_cost',
-            header: 'Total Cost ($ USD)',
+            header: 'Total Cost (L.L)',
             render: (r: Record<string, unknown>) => (
-              <span>{formatCurrency(Number(r.total_cost || 0))}</span>
+              <span className="font-mono">{fmtLbp(Number(r.total_cost || 0))}</span>
             ),
           },
           {
             key: 'total_profit',
-            header: 'Gross Profit ($ USD)',
+            header: 'Gross Profit (L.L)',
             render: (r: Record<string, unknown>) => (
-              <span className="font-black text-emerald-600 dark:text-emerald-400">
-                {formatCurrency(Number(r.total_profit || 0))}
+              <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                {fmtLbp(Number(r.total_profit || 0))}
               </span>
             ),
           },

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { DollarSign, Gamepad2, X, Check, AlertCircle, Lock } from 'lucide-react';
+import { Gamepad2, X, Check, AlertCircle, Lock } from 'lucide-react';
 import { useExchangeRateStore } from '../../stores/useExchangeRateStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useLanguageStore } from '../../stores/useLanguageStore';
@@ -15,7 +15,6 @@ export const ExchangeRateModal: React.FC<ExchangeRateModalProps> = ({ isOpen, on
   const { activeRoleMode, setManagerUnlockModalOpen } = useAuthStore();
   const { language } = useLanguageStore();
 
-  const [dollarRate, setDollarRate] = useState<string>(String(usdToLbpRate));
   const [psRate, setPsRate] = useState<string>(String(ratePerPlayerHourLbp));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,12 +23,11 @@ export const ExchangeRateModal: React.FC<ExchangeRateModalProps> = ({ isOpen, on
   useEffect(() => {
     if (isOpen) {
       fetchRates();
-      setDollarRate(String(usdToLbpRate));
       setPsRate(String(ratePerPlayerHourLbp));
       setError(null);
       setSuccess(false);
     }
-  }, [isOpen, usdToLbpRate, ratePerPlayerHourLbp, fetchRates]);
+  }, [isOpen, ratePerPlayerHourLbp, fetchRates]);
 
   if (!isOpen) return null;
 
@@ -40,20 +38,14 @@ export const ExchangeRateModal: React.FC<ExchangeRateModalProps> = ({ isOpen, on
     if (activeRoleMode !== 'manager') {
       setError(
         language === 'ar'
-          ? 'عذراً! يلزم إدخال رمز المدير لتعديل وحفظ أسعار الصرف والبلايستيشن.'
-          : 'Manager authorization is required to modify exchange rates and PlayStation pricing.',
+          ? 'عذراً! يلزم إدخال رمز المدير لتعديل وحفظ تسعيرة البلايستيشن.'
+          : 'Manager authorization is required to modify PlayStation pricing.',
       );
       setManagerUnlockModalOpen(true);
       return;
     }
 
-    const parsedDollar = parseFloat(dollarRate);
     const parsedPs = parseFloat(psRate);
-
-    if (isNaN(parsedDollar) || parsedDollar <= 0) {
-      setError('Please enter a valid USD to LBP exchange rate (e.g. 89500).');
-      return;
-    }
 
     if (isNaN(parsedPs) || parsedPs <= 0) {
       setError('Please enter a valid PlayStation rate per player per hour (e.g. 200000).');
@@ -62,7 +54,7 @@ export const ExchangeRateModal: React.FC<ExchangeRateModalProps> = ({ isOpen, on
 
     setIsSaving(true);
     const ok = await updateRates({
-      usdToLbpRate: parsedDollar,
+      usdToLbpRate: usdToLbpRate || 89500,
       ratePerPlayerHourLbp: parsedPs,
     });
     setIsSaving(false);
@@ -86,14 +78,14 @@ export const ExchangeRateModal: React.FC<ExchangeRateModalProps> = ({ isOpen, on
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-[#21242B] bg-slate-50/50 dark:bg-[#1A1C21]/60">
           <div className="flex items-center space-x-2">
             <div className="p-2 bg-[#C83818]/10 dark:bg-[#C83818]/20 text-[#C83818] dark:text-[#DF7E63] rounded-lg">
-              <DollarSign className="w-5 h-5" />
+              <Gamepad2 className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
-                Manager Rate Settings
+                {language === 'ar' ? 'تسعيرة البلايستيشن' : 'PlayStation Rate Settings'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Configure USD exchange rate and PlayStation hourly rates
+                {language === 'ar' ? 'تعديل تسعيرة ساعة اللعب بالليرة اللبنانية' : 'Configure PlayStation hourly rates in LBP'}
               </p>
             </div>
           </div>
@@ -113,8 +105,8 @@ export const ExchangeRateModal: React.FC<ExchangeRateModalProps> = ({ isOpen, on
                 <Lock className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
                 <span className="font-semibold">
                   {language === 'ar'
-                    ? 'وضع الكاشير: يلزم إدخال رمز المدير لتعديل أسعار الصرف والبلايستيشن.'
-                    : 'Cashier Mode: Manager PIN required to edit exchange rates.'}
+                    ? 'وضع الكاشير: يلزم إدخال رمز المدير لتعديل تسعيرة البلايستيشن.'
+                    : 'Cashier Mode: Manager PIN required to edit PlayStation rates.'}
                 </span>
               </div>
               <button
@@ -140,35 +132,6 @@ export const ExchangeRateModal: React.FC<ExchangeRateModalProps> = ({ isOpen, on
               <span>Rates updated successfully!</span>
             </div>
           )}
-
-          {/* USD to LBP Rate */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-              USD to LBP Exchange Rate (1 $ = ? L.L)
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 font-semibold text-sm">
-                $1 =
-              </div>
-              <input
-                type="number"
-                step="any"
-                disabled={activeRoleMode !== 'manager'}
-                value={dollarRate}
-                onChange={(e) => setDollarRate(e.target.value)}
-                placeholder="89500"
-                className={`w-full pl-12 pr-14 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-slate-800 dark:text-slate-100 font-bold focus:ring-2 focus:ring-[#C83818] focus:border-[#C83818] focus:outline-none ${
-                  activeRoleMode !== 'manager' ? 'opacity-60 cursor-not-allowed bg-slate-100 dark:bg-[#1A1C21]' : ''
-                }`}
-              />
-              <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs font-semibold">
-                L.L
-              </div>
-            </div>
-            <p className="text-[11px] text-slate-500">
-              Used automatically for dual currency display and split payments at checkout.
-            </p>
-          </div>
 
           {/* PlayStation Hourly Rate */}
           <div className="space-y-1.5">

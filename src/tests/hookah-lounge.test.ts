@@ -78,10 +78,14 @@ describe('Hookah & Shisha Lounge System', () => {
                 price_lbp: args[4],
                 refill_price_usd: args[5],
                 refill_price_lbp: args[6],
-                display_order: args[7],
-                is_active: args[8],
-                created_at: args[9],
-                updated_at: args[10],
+                cost_usd: args[7],
+                cost_lbp: args[8],
+                refill_cost_usd: args[9],
+                refill_cost_lbp: args[10],
+                display_order: args[11],
+                is_active: args[12],
+                created_at: args[13],
+                updated_at: args[14],
               };
               flavorsStore.push(flv);
               return { changes: 1 };
@@ -92,7 +96,22 @@ describe('Hookah & Shisha Lounge System', () => {
         if (sql.includes('UPDATE hookah_flavors SET name_en = ?') || (sql.includes('UPDATE hookah_flavors SET') && sql.includes('price_usd = ?'))) {
           return {
             run: (...args: any[]) => {
-              const [name_en, name_ar, price_usd, price_lbp, refill_price_usd, refill_price_lbp, display_order, is_active, updated_at, id] = args;
+              const [
+                name_en,
+                name_ar,
+                price_usd,
+                price_lbp,
+                refill_price_usd,
+                refill_price_lbp,
+                cost_usd,
+                cost_lbp,
+                refill_cost_usd,
+                refill_cost_lbp,
+                display_order,
+                is_active,
+                updated_at,
+                id,
+              ] = args;
               const f = flavorsStore.find((flv) => flv.id === id);
               if (f) {
                 Object.assign(f, {
@@ -102,6 +121,10 @@ describe('Hookah & Shisha Lounge System', () => {
                   price_lbp,
                   refill_price_usd,
                   refill_price_lbp,
+                  cost_usd,
+                  cost_lbp,
+                  refill_cost_usd,
+                  refill_cost_lbp,
                   display_order,
                   is_active,
                   updated_at,

@@ -12,7 +12,7 @@ import { Input } from '@components/ui/Input';
 import { Button } from '@components/ui/Button';
 import { Card } from '@components/ui/Card';
 import { Alert } from '@components/ui/Alert';
-import { Trash2, Coins, Barcode } from 'lucide-react';
+import { Trash2, Barcode } from 'lucide-react';
 
 const normalizeLbpAmount = (amountUsd: number, rate: number): number => {
   const rawLbp = amountUsd * rate;
@@ -29,7 +29,6 @@ export const ProductFormPage: React.FC = () => {
   const { language } = useLanguageStore();
   const { usdToLbpRate } = useExchangeRateStore();
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [pricingCurrency, setPricingCurrency] = useState<'LBP' | 'USD'>('LBP');
   const [sellingPriceLbp, setSellingPriceLbp] = useState<string>('');
   const [purchaseCostLbp, setPurchaseCostLbp] = useState<string>('');
 
@@ -37,7 +36,6 @@ export const ProductFormPage: React.FC = () => {
     register,
     handleSubmit,
     setValue,
-    watch,
     formState: { errors },
   } = useForm<ProductInput>({
     resolver: zodResolver(ProductSchema),
@@ -67,8 +65,6 @@ export const ProductFormPage: React.FC = () => {
       openingStockQty: 0,
     },
   });
-
-  const sellingPrice = watch('sellingPrice') || 0;
 
   useEffect(() => {
     loadMetadata();
@@ -118,17 +114,15 @@ export const ProductFormPage: React.FC = () => {
     data.nameAr = trimmedAr || trimmedEn;
     data.primaryBarcode = (data.primaryBarcode || '').trim() || undefined;
 
-    // If entered in LBP, calculate exact floating point USD to avoid any 2-decimal truncation
-    if (pricingCurrency === 'LBP') {
-      const effectiveRate = usdToLbpRate || 89500;
-      if (sellingPriceLbp) {
-        const rawNum = parseFloat(sellingPriceLbp) || 0;
-        data.sellingPrice = effectiveRate > 0 ? rawNum / effectiveRate : 0;
-      }
-      if (purchaseCostLbp) {
-        const rawCostNum = parseFloat(purchaseCostLbp) || 0;
-        data.purchaseCost = effectiveRate > 0 ? rawCostNum / effectiveRate : 0;
-      }
+    // Convert entered LBP to internal exact floating point base
+    const effectiveRate = usdToLbpRate || 89500;
+    if (sellingPriceLbp) {
+      const rawNum = parseFloat(sellingPriceLbp) || 0;
+      data.sellingPrice = effectiveRate > 0 ? rawNum / effectiveRate : 0;
+    }
+    if (purchaseCostLbp) {
+      const rawCostNum = parseFloat(purchaseCostLbp) || 0;
+      data.purchaseCost = effectiveRate > 0 ? rawCostNum / effectiveRate : 0;
     }
 
     // Ensure a valid baseUnitId is always assigned
@@ -159,8 +153,8 @@ export const ProductFormPage: React.FC = () => {
           </h1>
           <p className="text-xs text-slate-500">
             {language === 'ar'
-              ? 'إضافة عنصر جديد لمنيو الكافتيريا مع السعر بالدولار والليرة اللبنانية'
-              : 'Add a new cafeteria menu item with USD and Lebanese Pound pricing.'}
+              ? 'إضافة عنصر جديد لمنيو الكافتيريا مع السعر بالليرة اللبنانية'
+              : 'Add a new cafeteria menu item with Lebanese Pound (L.L) pricing.'}
           </p>
         </div>
         <Button variant="outline" onClick={() => navigate('/inventory/products')}>
@@ -261,190 +255,78 @@ export const ProductFormPage: React.FC = () => {
           </div>
         </Card>
 
-        {/* Section 3: Pricing & Cost (USD & LBP) */}
+        {/* Section 3: Pricing & Cost (LBP Only) */}
         <Card
           title={
             language === 'ar'
-              ? '3. السعر والتكلفة (بالليرة اللبنانية أو بالدولار)'
-              : '3. Pricing & Cost (Lebanese L.L or $ USD)'
+              ? '3. السعر والتكلفة (بالليرة اللبنانية L.L)'
+              : '3. Pricing & Cost (Lebanese Pounds L.L)'
           }
         >
-          <div className="space-y-4">
-            {/* Currency Mode Selector */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-[#1A1C21]/60 rounded-2xl border border-slate-200 dark:border-[#282C35]">
-              <div className="flex items-center gap-2">
-                <Coins className="w-4 h-4 text-[#C83818]" />
-                <div>
-                  <span className="text-xs font-black text-slate-800 dark:text-slate-100 block">
-                    {language === 'ar' ? 'عملة إدخال السعر المباشر:' : 'Direct Price Entry Currency:'}
-                  </span>
-                  <span className="text-[10px] text-slate-400">
-                    {language === 'ar'
-                      ? 'يمكنك وضع السعر بالليرة اللبنانية مباشرة أو بالدولار'
-                      : 'You can enter the price directly in Lebanese L.L or US Dollars'}
-                  </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Selling Price in LBP */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {language === 'ar' ? 'سعر البيع بالليرة اللبنانية (L.L) *' : 'Selling Price in Lebanese (L.L) *'}
+              </label>
+              <div className="relative">
+                <input
+                  type="number"
+                  step="1000"
+                  placeholder="e.g. 200000"
+                  value={sellingPriceLbp}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSellingPriceLbp(val);
+                    const num = parseFloat(val) || 0;
+                    const effectiveRate = usdToLbpRate || 89500;
+                    const usd = effectiveRate > 0 ? num / effectiveRate : 0;
+                    setValue('sellingPrice', usd, { shouldValidate: true });
+                  }}
+                  className={`w-full px-3 pr-14 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border ${
+                    errors.sellingPrice ? 'border-rose-500' : 'border-slate-300 dark:border-[#282C35]'
+                  } rounded-xl text-slate-900 dark:text-slate-100 font-bold text-sm focus:ring-2 focus:ring-[#C83818] focus:border-[#C83818] focus:outline-none`}
+                />
+                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">
+                  L.L
                 </div>
               </div>
-
-              <div className="flex bg-white dark:bg-[#121316] p-1 rounded-xl border border-slate-200 dark:border-[#282C35] shadow-xs shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPricingCurrency('LBP');
-                    if (sellingPrice > 0 && !sellingPriceLbp) {
-                      setSellingPriceLbp(String(normalizeLbpAmount(sellingPrice, usdToLbpRate || 89500)));
-                    }
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    pricingCurrency === 'LBP'
-                      ? 'bg-[#C83818] text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <span>🇱🇧</span>
-                  <span>{language === 'ar' ? 'بالليرة اللبنانية (L.L)' : 'Lebanese Pounds (L.L)'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPricingCurrency('USD')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    pricingCurrency === 'USD'
-                      ? 'bg-[#C83818] text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <span>💵</span>
-                  <span>{language === 'ar' ? 'بالدولار ($ USD)' : 'US Dollars ($ USD)'}</span>
-                </button>
-              </div>
+              {errors.sellingPrice && (
+                <span className="text-[11px] text-rose-500 mt-1 block">
+                  {errors.sellingPrice.message}
+                </span>
+              )}
             </div>
 
-            {/* Inputs based on pricingCurrency */}
-            {pricingCurrency === 'LBP' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Selling Price in LBP */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {language === 'ar' ? 'سعر البيع بالليرة اللبنانية (L.L) *' : 'Selling Price in Lebanese (L.L) *'}
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      step="1000"
-                      placeholder="e.g. 200000"
-                      value={sellingPriceLbp}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSellingPriceLbp(val);
-                        const num = parseFloat(val) || 0;
-                        const effectiveRate = usdToLbpRate || 89500;
-                        const usd = effectiveRate > 0 ? num / effectiveRate : 0;
-                        setValue('sellingPrice', usd, { shouldValidate: true });
-                      }}
-                      className={`w-full px-3 pr-14 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border ${
-                        errors.sellingPrice ? 'border-rose-500' : 'border-slate-300 dark:border-[#282C35]'
-                      } rounded-xl text-slate-900 dark:text-slate-100 font-bold text-sm focus:ring-2 focus:ring-[#C83818] focus:border-[#C83818] focus:outline-none`}
-                    />
-                    <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">
-                      L.L
-                    </div>
-                  </div>
-                  {errors.sellingPrice && (
-                    <span className="text-[11px] text-rose-500 mt-1 block">
-                      {errors.sellingPrice.message}
-                    </span>
-                  )}
-                  <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                    ≈ ${sellingPrice.toFixed(2)} USD
-                    <span className="text-[10px] text-slate-400 font-normal ml-1">
-                      ($1 = {(usdToLbpRate || 89500).toLocaleString('en-US')} L.L)
-                    </span>
-                  </p>
-                </div>
-
-                {/* Purchase Cost in LBP */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {language === 'ar' ? 'تكلفة التجهيز / الشراء بالليرة (L.L)' : 'Purchase / Cost per Item (L.L)'}
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      step="1000"
-                      placeholder="e.g. 100000"
-                      value={purchaseCostLbp}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPurchaseCostLbp(val);
-                        const num = parseFloat(val) || 0;
-                        const effectiveRate = usdToLbpRate || 89500;
-                        const usd = effectiveRate > 0 ? num / effectiveRate : 0;
-                        setValue('purchaseCost', usd);
-                      }}
-                      className="w-full px-3 pr-14 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-slate-900 dark:text-slate-100 font-bold text-sm focus:ring-2 focus:ring-[#C83818] focus:border-[#C83818] focus:outline-none"
-                    />
-                    <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">
-                      L.L
-                    </div>
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1">
-                    ≈ ${((watch('purchaseCost') || 0)).toFixed(2)} USD
-                    <span className="text-[10px] text-slate-400 font-normal ml-1">
-                      ({language === 'ar' ? 'اختياري لتقارير الأرباح' : 'Optional: profit margins'})
-                    </span>
-                  </p>
+            {/* Purchase Cost in LBP */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {language === 'ar' ? 'تكلفة التجهيز / الشراء بالليرة (L.L)' : 'Purchase / Cost per Item (L.L)'}
+              </label>
+              <div className="relative">
+                <input
+                  type="number"
+                  step="1000"
+                  placeholder="e.g. 100000"
+                  value={purchaseCostLbp}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPurchaseCostLbp(val);
+                    const num = parseFloat(val) || 0;
+                    const effectiveRate = usdToLbpRate || 89500;
+                    const usd = effectiveRate > 0 ? num / effectiveRate : 0;
+                    setValue('purchaseCost', usd);
+                  }}
+                  className="w-full px-3 pr-14 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-slate-900 dark:text-slate-100 font-bold text-sm focus:ring-2 focus:ring-[#C83818] focus:border-[#C83818] focus:outline-none"
+                />
+                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">
+                  L.L
                 </div>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Selling Price in USD */}
-                <div>
-                  <Input
-                    label={language === 'ar' ? 'سعر البيع ($) *' : 'Selling Price ($ USD) *'}
-                    type="number"
-                    step="any"
-                    placeholder="0.00"
-                    {...register('sellingPrice', {
-                      valueAsNumber: true,
-                      onChange: (e) => {
-                        const usd = parseFloat(e.target.value) || 0;
-                        setSellingPriceLbp(usd > 0 ? String(Math.round(usd * (usdToLbpRate || 89500))) : '');
-                      },
-                    })}
-                    error={errors.sellingPrice?.message}
-                  />
-                  <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                    ≈ {Math.round(sellingPrice * (usdToLbpRate || 89500)).toLocaleString('en-US')} L.L
-                    <span className="text-[10px] text-slate-400 font-normal ml-1">
-                      ($1 = {(usdToLbpRate || 89500).toLocaleString('en-US')} L.L)
-                    </span>
-                  </p>
-                </div>
-
-                {/* Purchase Cost in USD */}
-                <div>
-                  <Input
-                    label={language === 'ar' ? 'تكلفة التجهيز / الشراء ($)' : 'Purchase / Cost per Item ($ USD)'}
-                    type="number"
-                    step="any"
-                    placeholder="0.00"
-                    {...register('purchaseCost', {
-                      valueAsNumber: true,
-                      onChange: (e) => {
-                        const usd = parseFloat(e.target.value) || 0;
-                        setPurchaseCostLbp(usd > 0 ? String(Math.round(usd * (usdToLbpRate || 89500))) : '');
-                      },
-                    })}
-                    error={errors.purchaseCost?.message}
-                    helperText={
-                      language === 'ar'
-                        ? `≈ ${Math.round((watch('purchaseCost') || 0) * (usdToLbpRate || 89500)).toLocaleString('en-US')} L.L`
-                        : `≈ ${Math.round((watch('purchaseCost') || 0) * (usdToLbpRate || 89500)).toLocaleString('en-US')} L.L`
-                    }
-                  />
-                </div>
-              </div>
-            )}
+              <p className="text-[10px] text-slate-400 mt-1">
+                {language === 'ar' ? 'اختياري لحساب تقارير الأرباح' : 'Optional: used for profit margin reports'}
+              </p>
+            </div>
           </div>
         </Card>
 

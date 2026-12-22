@@ -19,7 +19,7 @@ import { useLanguageStore } from '../../renderer/stores/useLanguageStore';
 import { useAuthStore } from '../../renderer/stores/useAuthStore';
 import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 import { useProductStore } from '../../renderer/stores/useProductStore';
-import { formatUSD, formatLBP } from '../../renderer/utils/currency';
+import { formatLBP } from '../../renderer/utils/currency';
 import { Button } from '../../renderer/components/ui/Button';
 
 interface Station {
@@ -111,7 +111,6 @@ export const PlaystationPage: React.FC = () => {
   const [dineInTables, setDineInTables] = useState<any[]>([]);
   const [selectedTargetTableId, setSelectedTargetTableId] = useState<string>('');
 
-  const [checkoutPaidUsd, setCheckoutPaidUsd] = useState<string>('');
   const [checkoutPaidLbp, setCheckoutPaidLbp] = useState<string>('');
   const [isRatesModalOpen, setIsRatesModalOpen] = useState(false);
 
@@ -230,7 +229,7 @@ export const PlaystationPage: React.FC = () => {
     }
     const itemsCostLbp = Math.round(itemsCostUsd * usdToLbpRate);
 
-    const totalCostUsd = Math.round((timeCostUsd + itemsCostUsd) * 100) / 100;
+    const totalCostUsd = Math.round((timeCostUsd + itemsCostUsd) * 1e6) / 1e6;
     const totalCostLbp = timeCostLbp + itemsCostLbp;
 
     return {
@@ -290,8 +289,7 @@ export const PlaystationPage: React.FC = () => {
       defaultTimeCostLbp: live.timeCostLbp,
     });
     setCustomGamingCostLbp(live.timeCostLbp.toLocaleString('en-US'));
-    setCheckoutPaidUsd(live.totalCostUsd.toFixed(2));
-    setCheckoutPaidLbp('');
+    setCheckoutPaidLbp(live.totalCostLbp.toLocaleString('en-US'));
   };
 
   const handleCustomGamingCostChange = (newLbpFormatted: string) => {
@@ -305,7 +303,7 @@ export const PlaystationPage: React.FC = () => {
     const itemsUsd = checkingOutSession.itemsCostUsd;
     const itemsLbp = checkingOutSession.itemsCostLbp;
 
-    const newGrandTotalUsd = Math.round((customUsd + itemsUsd) * 100) / 100;
+    const newGrandTotalUsd = Math.round((customUsd + itemsUsd) * 1e6) / 1e6;
     const newGrandTotalLbp = customLbp + itemsLbp;
 
     setCheckingOutSession((prev) => {
@@ -319,8 +317,7 @@ export const PlaystationPage: React.FC = () => {
       };
     });
 
-    setCheckoutPaidUsd(newGrandTotalUsd.toFixed(2));
-    setCheckoutPaidLbp('');
+    setCheckoutPaidLbp(newGrandTotalLbp.toLocaleString('en-US'));
   };
 
   const handleSendToTableCustomGamingChange = (newLbpFormatted: string) => {
@@ -334,7 +331,7 @@ export const PlaystationPage: React.FC = () => {
     const itemsUsd = sendingToTableSession.itemsCostUsd;
     const itemsLbp = sendingToTableSession.itemsCostLbp;
 
-    const newGrandTotalUsd = Math.round((customUsd + itemsUsd) * 100) / 100;
+    const newGrandTotalUsd = Math.round((customUsd + itemsUsd) * 1e6) / 1e6;
     const newGrandTotalLbp = customLbp + itemsLbp;
 
     setSendingToTableSession((prev) => {
@@ -353,26 +350,27 @@ export const PlaystationPage: React.FC = () => {
   const handleConfirmCheckout = async () => {
     if (!checkingOutSession) return;
 
-    const numPaidUsd = parseFloat(checkoutPaidUsd) || 0;
     const numPaidLbp = parseFloat(checkoutPaidLbp.replace(/,/g, '')) || 0;
-    const totalPaidUsd = numPaidUsd + (numPaidLbp / usdToLbpRate);
 
-    if (totalPaidUsd < checkingOutSession.grandTotalUsd - 0.01) {
-      alert('The paid amount is less than the total due!');
+    if (numPaidLbp < checkingOutSession.grandTotalLbp) {
+      alert(
+        language === 'ar'
+          ? 'المبلغ المدفوع أقل من المجموع المستحق!'
+          : 'The paid amount is less than the total due!',
+      );
       return;
     }
 
-    const changeUsd = Math.max(0, totalPaidUsd - checkingOutSession.grandTotalUsd);
-    const changeLbp = Math.round(changeUsd * usdToLbpRate);
+    const changeLbp = Math.max(0, numPaidLbp - checkingOutSession.grandTotalLbp);
 
     setIsLoading(true);
     try {
       if (window.api?.checkoutPlaystationSession) {
         const res = await window.api.checkoutPlaystationSession({
           sessionId: checkingOutSession.session.id,
-          paidUsd: numPaidUsd,
+          paidUsd: 0,
           paidLbp: numPaidLbp,
-          changeUsd: Math.round(changeUsd * 100) / 100,
+          changeUsd: 0,
           changeLbp,
           customGamingLbp: checkingOutSession.timeCostLbp,
           customGamingUsd: checkingOutSession.timeCostUsd,
@@ -498,15 +496,6 @@ export const PlaystationPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="px-3.5 py-2 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-xs">
-            <span className="text-slate-500 dark:text-slate-400 block text-[10px]">
-              {language === 'ar' ? 'سعر صرف الدولار:' : 'USD Exchange Rate:'}
-            </span>
-            <span className="font-extrabold text-emerald-700 dark:text-emerald-300 font-mono text-sm">
-              $1 = {usdToLbpRate.toLocaleString('en-US')} L.L
-            </span>
-          </div>
-
           <button
             type="button"
             onClick={() => {
@@ -519,7 +508,7 @@ export const PlaystationPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white dark:bg-[#1A1C21] hover:bg-slate-100 dark:hover:bg-[#252833] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#282C35] rounded-2xl text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
             title={
               activeRoleMode === 'manager'
-                ? (language === 'ar' ? 'تعديل أسعار البلايستيشن وسعر الصرف' : 'Edit PlayStation & Exchange Rates')
+                ? (language === 'ar' ? 'تعديل تسعيرة ساعة البلايستيشن' : 'Edit PlayStation Hourly Rate')
                 : (language === 'ar' ? 'تعديل الأسعار (يلزم رمز المدير)' : 'Edit Rates (Manager PIN required)')
             }
           >
@@ -631,9 +620,6 @@ export const PlaystationPage: React.FC = () => {
                         <div className="font-extrabold text-sm text-slate-800 dark:text-slate-100 font-mono mt-0.5">
                           {formatLBP(live.timeCostLbp)}
                         </div>
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          ~ {formatUSD(live.timeCostUsd)}
-                        </span>
                       </div>
 
                       {/* Attached Items / Drinks */}
@@ -651,11 +637,8 @@ export const PlaystationPage: React.FC = () => {
                           </button>
                         </div>
                         <div className="font-extrabold text-sm text-slate-800 dark:text-slate-100 font-mono mt-0.5">
-                          {formatUSD(live.itemsCostUsd)}
-                        </div>
-                        <span className="text-[10px] text-slate-400 font-mono">
                           {formatLBP(live.itemsCostLbp)}
-                        </span>
+                        </div>
                       </div>
                     </div>
 
@@ -673,7 +656,7 @@ export const PlaystationPage: React.FC = () => {
                               </span>
                               <div className="flex items-center gap-1.5">
                                 <span className="font-bold font-mono text-[#DF7E63]">
-                                  {formatUSD(item.total_price_usd)}
+                                  {formatLBP(Math.round((item.total_price_usd || 0) * usdToLbpRate))}
                                 </span>
                                 <button
                                   type="button"
@@ -697,13 +680,8 @@ export const PlaystationPage: React.FC = () => {
                           {language === 'ar' ? 'الإجمالي الحالي للجلسة:' : 'Current Total Due:'}
                         </span>
                         <div className="text-xl font-black text-[#C83818] dark:text-[#DF7E63] font-mono">
-                          {formatUSD(live.totalCostUsd)}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-sm font-black text-slate-800 dark:text-slate-200 font-mono">
                           {formatLBP(live.totalCostLbp)}
-                        </span>
+                        </div>
                       </div>
                     </div>
 
@@ -906,10 +884,7 @@ export const PlaystationPage: React.FC = () => {
                         </span>
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className="font-extrabold text-xs text-[#DF7E63] font-mono">
-                            {formatUSD(p.selling_price || 0)}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            ({formatLBP(Math.round((p.selling_price || 0) * usdToLbpRate))})
+                            {formatLBP(Math.round((p.selling_price || 0) * usdToLbpRate))}
                           </span>
                         </div>
                       </div>
@@ -1040,7 +1015,7 @@ export const PlaystationPage: React.FC = () => {
                     </span>
                   </div>
                   <span className="font-mono text-xs font-bold text-slate-500">
-                    ~ {formatUSD(checkingOutSession.timeCostUsd)}
+                    {formatLBP(checkingOutSession.timeCostLbp)}
                   </span>
                 </div>
 
@@ -1113,11 +1088,11 @@ export const PlaystationPage: React.FC = () => {
               </div>
 
               {/* Snacks / Drinks if any */}
-              {checkingOutSession.itemsCostUsd > 0 && (
+              {checkingOutSession.itemsCostLbp > 0 && (
                 <div className="flex justify-between text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-[#282C35]">
                   <span>{language === 'ar' ? 'المشروبات والسناكس:' : 'Drinks & Snacks:'}</span>
                   <span className="font-mono font-bold">
-                    {formatUSD(checkingOutSession.itemsCostUsd)} ({formatLBP(checkingOutSession.itemsCostLbp)})
+                    {formatLBP(checkingOutSession.itemsCostLbp)}
                   </span>
                 </div>
               )}
@@ -1127,47 +1102,28 @@ export const PlaystationPage: React.FC = () => {
                 <span className="text-sm">{language === 'ar' ? 'المجموع المستحق:' : 'Total Due:'}</span>
                 <div className="text-right">
                   <span className="text-xl text-[#DF7E63] font-mono block">
-                    {formatUSD(checkingOutSession.grandTotalUsd)}
-                  </span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                     {formatLBP(checkingOutSession.grandTotalLbp)}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Dual Currency Split Payment Inputs */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Paid USD ($):
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={checkoutPaidUsd}
-                  onChange={(e) => setCheckoutPaidUsd(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-base font-bold font-mono focus:outline-none focus:ring-1 focus:ring-[#C83818]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Paid LBP (L.L):
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={checkoutPaidLbp}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/[^0-9]/g, '');
-                    setCheckoutPaidLbp(digits ? Number(digits).toLocaleString('en-US') : '');
-                  }}
-                  placeholder="0"
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-base font-bold font-mono focus:outline-none focus:ring-1 focus:ring-[#C83818]"
-                />
-              </div>
+            {/* LBP Payment Input */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {language === 'ar' ? 'المبلغ المدفوع بالليرة اللبنانية (L.L):' : 'Paid LBP (L.L):'}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={checkoutPaidLbp}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/[^0-9]/g, '');
+                  setCheckoutPaidLbp(digits ? Number(digits).toLocaleString('en-US') : '');
+                }}
+                placeholder="0"
+                className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-base font-bold font-mono focus:outline-none focus:ring-1 focus:ring-[#C83818]"
+              />
             </div>
 
             {/* Confirm Checkout Button */}
@@ -1238,10 +1194,7 @@ export const PlaystationPage: React.FC = () => {
                 </div>
                 <div className="text-right">
                   <span className="text-base font-black text-blue-600 dark:text-blue-400 font-mono block">
-                    {formatUSD(sendingToTableSession.grandTotalUsd)}
-                  </span>
-                  <span className="text-[11px] font-bold text-slate-500 font-mono block">
-                    ({formatLBP(sendingToTableSession.grandTotalLbp)})
+                    {formatLBP(sendingToTableSession.grandTotalLbp)}
                   </span>
                 </div>
               </div>

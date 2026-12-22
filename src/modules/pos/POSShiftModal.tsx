@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Button } from '@components/ui/Button';
 import { Card } from '@components/ui/Card';
 import { Input } from '@components/ui/Input';
-import { Store, DollarSign } from 'lucide-react';
+import { Store, Banknote } from 'lucide-react';
+import { useExchangeRateStore } from '../../renderer/stores/useExchangeRateStore';
 
 interface Props {
   isOpen: boolean;
@@ -11,7 +12,8 @@ interface Props {
 }
 
 export const POSShiftModal: React.FC<Props> = ({ isOpen, onClose, onConfirm }) => {
-  const [openingCash, setOpeningCash] = useState(100);
+  const { usdToLbpRate } = useExchangeRateStore();
+  const [openingCashLbp, setOpeningCashLbp] = useState(0);
 
   if (!isOpen) return null;
 
@@ -27,11 +29,11 @@ export const POSShiftModal: React.FC<Props> = ({ isOpen, onClose, onConfirm }) =
 
         <Card className="space-y-3">
           <Input
-            label="Opening Float Cash ($ USD)"
+            label="Opening Float Cash (L.L)"
             type="number"
-            step="any"
-            value={openingCash}
-            onChange={(e) => setOpeningCash(Number(e.target.value))}
+            step="1000"
+            value={openingCashLbp}
+            onChange={(e) => setOpeningCashLbp(Number(e.target.value))}
             autoFocus
           />
         </Card>
@@ -41,10 +43,10 @@ export const POSShiftModal: React.FC<Props> = ({ isOpen, onClose, onConfirm }) =
             Cancel
           </Button>
           <Button
-            onClick={() => onConfirm(openingCash)}
+            onClick={() => onConfirm(openingCashLbp / (usdToLbpRate || 89500))}
             className="w-full flex items-center justify-center space-x-2"
           >
-            <DollarSign className="h-4 w-4" />
+            <Banknote className="h-4 w-4" />
             <span>Open Register</span>
           </Button>
         </div>
