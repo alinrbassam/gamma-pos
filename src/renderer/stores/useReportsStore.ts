@@ -24,6 +24,15 @@ interface FinancialMetrics {
   profitMarginPercent: number;
   taxCollected: number;
   discountsGiven: number;
+  revenueByDepartment?: {
+    takeaway: number;
+    dineIn: number;
+    playstation: number;
+  };
+  expensesByCategory?: Array<{
+    category: string;
+    amount: number;
+  }>;
 }
 
 interface ReportsState {

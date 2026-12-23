@@ -7,6 +7,18 @@ import { Badge } from '@components/ui/Badge';
 import { RefreshCw, CheckCircle2, Download, Sparkles, ShieldCheck } from 'lucide-react';
 
 const VERSION_CHANGELOG: Record<string, { en: string[]; ar: string[] }> = {
+  '1.0.21': {
+    en: [
+      'Visual Financial P&L Dashboard: Added 3 interactive Donut/Pie Charts (Revenue Split, Revenue by Department, and Operating Expenses Breakdown).',
+      'Percentages Everywhere: Added COGS %, Gross Margin %, Operating Expenses %, and Net Profit Margin % badges and visual progress bars on every KPI card and P&L line.',
+      'Quick Date Range Filters: 1-click presets for Today, 7 Days, This Month, and 30 Days on the Financial P&L page.',
+    ],
+    ar: [
+      'لوحة أرباح وخسائر مرئية (P&L): إضافة 3 مخططات دائرية تفاعلية (توزيع الإيرادات والأرباح، الإيرادات حسب القسم، وتوزيع المصاريف التشغيلية).',
+      'نسب مئوية تفصيلية: عرض نسب تكلفة البضاعة، مجمل الربح، المصاريف، وهامش صافي الربح مع أشرطة تقدم مرئية في كل بطاقة وبند.',
+      'فلاتر تواريخ سريعة: أزرار بضغطة واحدة لليوم، آخر 7 أيام، هذا الشهر، وآخر 30 يوماً.',
+    ],
+  },
   '1.0.20': {
     en: [
       'Full-Width 80mm Native Thermal Printing: Dedicated Electron thermal print window with zero margins and exact 80mm roll sizing — fixes tiny scaled receipts and blank top space.',

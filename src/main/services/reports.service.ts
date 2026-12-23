@@ -216,6 +216,7 @@ export class ReportsService {
     const cogs = cogsRes.cogs || 0;
 
     let totalExpenses = 0;
+    let expensesByCategory: Array<{ category: string; amount: number }> = [];
     try {
       const expStmt = this.db.prepare(`
         SELECT COALESCE(SUM(amount), 0) as totalExpenses
@@ -224,8 +225,59 @@ export class ReportsService {
       `);
       const expRes = expStmt.get(startDate, endDate) as { totalExpenses: number };
       totalExpenses = expRes?.totalExpenses || 0;
+
+      const expCatStmt = this.db.prepare(`
+        SELECT category, COALESCE(SUM(amount), 0) as amount
+        FROM expenses
+        WHERE date(expense_date) BETWEEN ? AND ?
+        GROUP BY category
+        ORDER BY amount DESC
+      `);
+      expensesByCategory = (expCatStmt.all(startDate, endDate) as Array<{
+        category: string;
+        amount: number;
+      }>).filter((e) => e.amount > 0);
     } catch {
       totalExpenses = 0;
+      expensesByCategory = [];
+    }
+
+    const revenueByDepartment = { takeaway: 0, dineIn: 0, playstation: 0 };
+    try {
+      const deptRows = this.db
+        .prepare(`
+          SELECT grand_total, order_type, invoice_number, table_number, customer_name
+          FROM sales_orders
+          WHERE payment_status = 'Paid' AND date(created_at) BETWEEN ? AND ?
+        `)
+        .all(startDate, endDate) as Array<{
+        grand_total: number;
+        order_type?: string;
+        invoice_number?: string;
+        table_number?: string;
+        customer_name?: string;
+      }>;
+
+      for (const row of deptRows) {
+        const amt = Number(row.grand_total) || 0;
+        const isPS =
+          row.order_type === 'playstation' ||
+          row.invoice_number?.startsWith('INV-PS-') ||
+          row.customer_name?.includes('PS5');
+        const isDineIn = !isPS && (row.order_type === 'dine_in' || Boolean(row.table_number));
+        if (isPS) {
+          revenueByDepartment.playstation += amt;
+        } else if (isDineIn) {
+          revenueByDepartment.dineIn += amt;
+        } else {
+          revenueByDepartment.takeaway += amt;
+        }
+      }
+      revenueByDepartment.takeaway = Math.round(revenueByDepartment.takeaway * 1e6) / 1e6;
+      revenueByDepartment.dineIn = Math.round(revenueByDepartment.dineIn * 1e6) / 1e6;
+      revenueByDepartment.playstation = Math.round(revenueByDepartment.playstation * 1e6) / 1e6;
+    } catch {
+      // ignore on minimal mock DBs
     }
 
     const grossProfit = Math.round((salesRes.totalRevenue - cogs) * 1e6) / 1e6;
@@ -243,6 +295,8 @@ export class ReportsService {
       profitMarginPercent,
       taxCollected: salesRes.totalTax,
       discountsGiven: salesRes.totalDiscounts,
+      revenueByDepartment,
+      expensesByCategory,
     };
   }
 }
