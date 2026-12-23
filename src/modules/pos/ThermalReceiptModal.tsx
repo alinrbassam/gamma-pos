@@ -81,7 +81,119 @@ export const ThermalReceiptModal: React.FC<Props> = ({
     }
   };
 
-  const handlePrint = () => {
+  const escapeHtml = (str: string) =>
+    String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const handlePrint = async () => {
+    const isAr = language === 'ar';
+    if (window.api?.printThermalHtml) {
+      const itemsHtml =
+        sale.items && sale.items.length > 0
+          ? sale.items
+              .map((item: any) => {
+                const itemName = isAr
+                  ? item.name_ar || item.name_en || item.product_name || item.name || item.product_id
+                  : item.name_en || item.name_ar || item.product_name || item.name || item.product_id;
+                const unitPriceLbp = Math.round((item.unit_price || 0) * rate);
+                const lineTotalLbp = Math.round((item.line_total || (item.unit_price || 0) * item.quantity) * rate);
+                return `<tr>
+                  <td>
+                    <div class="item-name">${escapeHtml(itemName)}</div>
+                    <div class="item-unit">@ ${escapeHtml(formatLBP(unitPriceLbp))}</div>
+                  </td>
+                  <td class="qty">×${item.quantity}</td>
+                  <td class="amt">${escapeHtml(formatLBP(lineTotalLbp))}</td>
+                </tr>`;
+              })
+              .join('')
+          : `<tr><td colspan="3" style="text-align:center;">${isAr ? 'أصناف الطلب' : 'Order Items'}</td></tr>`;
+
+      const html = `
+        <div class="banner">${escapeHtml(storeTitle)}</div>
+        ${config?.receiptHeader ? `<div class="sub-center">${escapeHtml(config.receiptHeader)}</div>` : ''}
+        ${storeAddr ? `<div class="sub-center">${escapeHtml(storeAddr)}</div>` : ''}
+        ${storePhone ? `<div class="sub-center">Tel: ${escapeHtml(storePhone)}</div>` : ''}
+
+        <div class="order-badge">${escapeHtml(getOrderTypeLabel())}</div>
+
+        <table class="meta">
+          <tr><td>${isAr ? 'رقم الفاتورة:' : 'Receipt #:'}</td><td>${escapeHtml(sale.invoice_number)}</td></tr>
+          <tr><td>${isAr ? 'التاريخ:' : 'Date:'}</td><td>${escapeHtml(formatDateTime(sale.created_at || new Date()))}</td></tr>
+          <tr><td>${isAr ? 'الدفع:' : 'Payment:'}</td><td>${escapeHtml(sale.payment_method || 'Cash')}</td></tr>
+          ${sale.customer_name ? `<tr><td>${isAr ? 'الزبون:' : 'Guest:'}</td><td>${escapeHtml(sale.customer_name)}</td></tr>` : ''}
+          ${sale.order_type === 'delivery' && sale.delivery_address ? `<tr><td>${isAr ? 'العنوان:' : 'Address:'}</td><td>${escapeHtml(sale.delivery_address)}</td></tr>` : ''}
+        </table>
+
+        ${
+          sale.payment_status && sale.payment_status !== 'Paid'
+            ? `<div class="order-badge">${
+                sale.payment_status === 'Unpaid'
+                  ? isAr
+                    ? '⚠ دين غير مسدد'
+                    : '⚠ UNPAID DEBT'
+                  : isAr
+                  ? '⚠ مسدد جزئياً'
+                  : '⚠ PARTIALLY PAID'
+              }</div>`
+            : ''
+        }
+
+        <table class="items">
+          <thead>
+            <tr>
+              <th>${isAr ? 'الصنف' : 'ITEM'}</th>
+              <th class="qty">${isAr ? 'الكمية' : 'QTY'}</th>
+              <th class="amt">${isAr ? 'المجموع' : 'TOTAL'}</th>
+            </tr>
+          </thead>
+          <tbody>${itemsHtml}</tbody>
+        </table>
+
+        <div class="total-box">
+          ${
+            sale.order_discount && sale.order_discount > 0
+              ? `<div class="row"><span>${isAr ? 'الخصم:' : 'Discount:'}</span><span>-${escapeHtml(formatLBP(Math.round(sale.order_discount * rate)))}</span></div>`
+              : ''
+          }
+          <div class="row grand">
+            <span>${isAr ? 'الإجمالي:' : 'TOTAL:'}</span>
+            <span>${escapeHtml(formatLBP(grandTotalLbp))}</span>
+          </div>
+          ${totalQty > 0 ? `<div class="row"><span>${isAr ? 'عدد الأصناف:' : 'Items Count:'}</span><span>${totalQty}</span></div>` : ''}
+          ${
+            paidTotalLbp > 0
+              ? `<div class="dashed-top">
+                  <div class="row"><span>${isAr ? 'المدفوع:' : 'Paid:'}</span><span>${escapeHtml(formatLBP(paidTotalLbp))}</span></div>
+                  ${changeTotalLbp > 0 ? `<div class="row"><span>${isAr ? 'الباقي للزبون:' : 'Change:'}</span><span>${escapeHtml(formatLBP(changeTotalLbp))}</span></div>` : ''}
+                </div>`
+              : ''
+          }
+          ${
+            sale.paid_amount !== undefined && sale.paid_amount < sale.grand_total - 0.0001
+              ? `<div class="row dashed-top"><span>${isAr ? 'المتبقي (دين):' : 'Remaining Debt:'}</span><span>${escapeHtml(formatLBP(Math.round(Math.max(0, sale.grand_total - (sale.paid_amount || 0)) * rate)))}</span></div>`
+              : ''
+          }
+        </div>
+
+        <div class="footer">
+          <div class="stars">✦ ✦ ✦</div>
+          <div>${escapeHtml(config?.receiptFooter || (isAr ? 'أهلاً وسهلاً بكم دائماً!' : 'Thank you! Welcome anytime!'))}</div>
+          <div style="margin-top:2px;">${escapeHtml(storeTitle)}</div>
+        </div>
+      `;
+
+      await window.api.printThermalHtml({
+        html,
+        widthMm: 80,
+        dir: isAr ? 'rtl' : 'ltr',
+      });
+      return;
+    }
+
     window.print();
   };
 

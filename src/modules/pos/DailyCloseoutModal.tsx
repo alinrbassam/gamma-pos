@@ -98,7 +98,53 @@ export const DailyCloseoutModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   };
 
-  const handlePrintZReport = () => {
+  const handlePrintZReport = async () => {
+    if (report && window.api?.printThermalHtml) {
+      const cashierName = user?.full_name || user?.username || 'Cashier';
+      const html = `
+        <div class="banner">${storeName}</div>
+        <div class="order-badge">${isAr ? 'تقرير الإقفال اليومي (Z-REPORT)' : 'END OF DAY Z-REPORT'}</div>
+        <table class="meta">
+          <tr><td>${isAr ? 'التاريخ:' : 'Date:'}</td><td>${report.date}</td></tr>
+          <tr><td>${isAr ? 'الوقت:' : 'Generated:'}</td><td>${formatDateTime(report.generatedAt)}</td></tr>
+          <tr><td>${isAr ? 'الكاشير:' : 'Cashier:'}</td><td>${cashierName}</td></tr>
+        </table>
+
+        <div class="total-box">
+          <div class="row"><span>${isAr ? 'عدد الفواتير الكلي:' : 'Total Orders:'}</span><span>${report.totalOrders}</span></div>
+          <div class="row grand"><span>${isAr ? 'إجمالي المبيعات:' : 'TOTAL REVENUE:'}</span><span>${formatLBP(report.totalSalesLbp)}</span></div>
+        </div>
+
+        <table class="meta">
+          <tr><td>${isAr ? 'طلبات مباشرة:' : 'Direct POS:'}</td><td>${report.takeawayCount} (${formatLBP(report.takeawayTotalLbp)})</td></tr>
+          <tr><td>${isAr ? 'طاولات الصالة ☕:' : 'Dine-In Tables:'}</td><td>${report.dineInCount} (${formatLBP(report.dineInTotalLbp)})</td></tr>
+          <tr><td>${isAr ? 'صالة البلايستيشن 🎮:' : 'PlayStation:'}</td><td>${report.playstationCount} (${formatLBP(report.playstationTotalLbp)})</td></tr>
+        </table>
+
+        <div class="dashed-top">
+          <div class="row"><span>${isAr ? 'كاش مقبوض:' : 'Cash Collected:'}</span><span>${formatLBP(totalCashCollectedLbp)}</span></div>
+          <div class="row"><span>${isAr ? 'ديون وآجل:' : 'Debts (Unpaid):'}</span><span>${formatLBP(report.debtsTotalLbp)} (${report.debtsCount})</span></div>
+          <div class="row"><span>${isAr ? 'المصاريف المخصومة:' : 'Expenses:'}</span><span>-${formatLBP(totalExpensesAllLbp)}</span></div>
+        </div>
+
+        <div class="total-box">
+          <div class="row grand"><span>${isAr ? 'الكاش المتوقع:' : 'EXPECTED CASH:'}</span><span>${formatLBP(expectedNetCashLbp)}</span></div>
+          <div class="row"><span>${isAr ? 'الجرد الفعلي:' : 'Actual Counted:'}</span><span>${formatLBP(countLbpNum)}</span></div>
+          <div class="row"><span>${isAr ? 'فارق الصندوق:' : 'Variance:'}</span><span>${diffLbp >= 0 ? '+' + formatLBP(diffLbp) : '-' + formatLBP(Math.abs(diffLbp))}</span></div>
+        </div>
+
+        <div class="footer">
+          <div style="margin-top:14px;">${isAr ? 'توقيع المستلم / المدير: _________________' : 'Manager Signature: _________________'}</div>
+          <div style="margin-top:6px;">GAMMA POS • END OF DAY REPORT</div>
+        </div>
+      `;
+      await window.api.printThermalHtml({
+        html,
+        widthMm: 80,
+        dir: isAr ? 'rtl' : 'ltr',
+      });
+      return;
+    }
     window.print();
   };
 

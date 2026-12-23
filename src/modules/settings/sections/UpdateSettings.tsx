@@ -7,6 +7,16 @@ import { Badge } from '@components/ui/Badge';
 import { RefreshCw, CheckCircle2, Download, Sparkles, ShieldCheck } from 'lucide-react';
 
 const VERSION_CHANGELOG: Record<string, { en: string[]; ar: string[] }> = {
+  '1.0.20': {
+    en: [
+      'Full-Width 80mm Native Thermal Printing: Dedicated Electron thermal print window with zero margins and exact 80mm roll sizing — fixes tiny scaled receipts and blank top space.',
+      'Crisp High-Contrast Thermal Layout: Edge-to-edge bold black text, solid black store banner, and exact receipt height for Receipts, Z-Reports, and Printer Test.',
+    ],
+    ar: [
+      'طباعة حرارية 80 مم بعرض كامل: محرك طباعة مخصص بدون هوامش وبمقاس رول 80 مم دقيق لمنع تصغير الفاتورة أو ترك فراغ أعلى الورقة.',
+      'وضوح فائق للطباعة: خطوط سوداء داكنة وعريضة وترويسة سوداء واضحة لفواتير المبيعات وتقرير Z-Report واختبار الطابعة.',
+    ],
+  },
   '1.0.19': {
     en: [
       'Lebanese Pound (L.L.) Only System: Removed all USD ($) displays, inputs, and exchange rate prompts across POS, Tables, PlayStation, Inventory, Purchasing, Expenses, Debts, Closeout, and Reports.',

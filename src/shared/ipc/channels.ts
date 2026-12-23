@@ -8,6 +8,7 @@ export const IPC_CHANNELS = {
   BACKUP_RESTORE: 'backup:restore',
   LICENSING_VERIFY: 'licensing:verify',
   PRINTING_RECEIPT: 'printing:receipt',
+  PRINTING_HTML: 'printing:html',
   UPDATER_CHECK: 'updater:check',
 
   // Phase 2 Channels

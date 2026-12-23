@@ -242,6 +242,224 @@ export function registerIpcHandlers(): void {
     return { success: true, data: auditRepo.getLogs(limit || 100) };
   });
 
+  // Dedicated 80mm/58mm Thermal Receipt Printing IPC (zero-margin, full-width, crisp black)
+  ipcMain.handle(
+    IPC_CHANNELS.PRINTING_HTML,
+    async (
+      _,
+      payload: { html: string; widthMm?: number; dir?: 'rtl' | 'ltr' },
+    ): Promise<ApiResponse<boolean>> => {
+      const widthMm = payload?.widthMm === 58 ? 58 : 80;
+      const printableMm = widthMm === 58 ? 52 : 74;
+      const dir = payload?.dir === 'rtl' ? 'rtl' : 'ltr';
+      const winWidthPx = Math.round(widthMm * 3.7795);
+
+      const fullHtml = `<!DOCTYPE html>
+<html dir="${dir}">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    @page {
+      size: ${widthMm}mm auto;
+      margin: 0mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: ${printableMm}mm;
+      background: #ffffff;
+      color: #000000;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      font-size: 13px;
+      line-height: 1.35;
+      font-weight: 600;
+    }
+    body {
+      padding: 1.5mm 1mm 4mm 1mm;
+    }
+    .banner {
+      background: #000000;
+      color: #ffffff;
+      text-align: center;
+      padding: 6px 8px;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .sub-center {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      margin: 2px 0;
+    }
+    .order-badge {
+      border-top: 2px solid #000000;
+      border-bottom: 2px solid #000000;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 900;
+      padding: 4px 0;
+      margin: 6px 0;
+      letter-spacing: 0.4px;
+    }
+    .meta {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .meta td {
+      padding: 1.5px 0;
+    }
+    .meta td:last-child {
+      text-align: ${dir === 'rtl' ? 'left' : 'right'};
+      font-weight: 800;
+    }
+    .items {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 4px 0 6px 0;
+      font-size: 13px;
+    }
+    .items thead th {
+      border-top: 2px solid #000000;
+      border-bottom: 2px solid #000000;
+      padding: 4px 0;
+      font-size: 12px;
+      font-weight: 900;
+      text-align: ${dir === 'rtl' ? 'right' : 'left'};
+    }
+    .items thead th.qty, .items tbody td.qty {
+      text-align: center;
+      width: 18%;
+    }
+    .items thead th.amt, .items tbody td.amt {
+      text-align: ${dir === 'rtl' ? 'left' : 'right'};
+      white-space: nowrap;
+      width: 36%;
+    }
+    .items tbody td {
+      padding: 5px 0;
+      border-bottom: 1px dashed #000000;
+      vertical-align: top;
+    }
+    .item-name {
+      font-weight: 800;
+      font-size: 13px;
+    }
+    .item-unit {
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .total-box {
+      border-top: 2px solid #000000;
+      border-bottom: 2px solid #000000;
+      padding: 6px 0;
+      margin: 6px 0;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin: 2px 0;
+      font-size: 13px;
+    }
+    .row.grand {
+      font-size: 18px;
+      font-weight: 900;
+      margin: 4px 0;
+    }
+    .dashed-top {
+      border-top: 1px dashed #000000;
+      padding-top: 4px;
+      margin-top: 4px;
+    }
+    .footer {
+      text-align: center;
+      margin-top: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .stars {
+      letter-spacing: 6px;
+      font-size: 11px;
+      margin-bottom: 3px;
+    }
+  </style>
+</head>
+<body>${payload.html || ''}</body>
+</html>`;
+
+      return new Promise((resolve) => {
+        const printWin = new BrowserWindow({
+          show: false,
+          width: winWidthPx,
+          height: 900,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+          },
+        });
+
+        printWin.webContents.once('did-finish-load', async () => {
+          try {
+            const contentHeightPx: number = await printWin.webContents.executeJavaScript(
+              'Math.ceil(document.body.scrollHeight)',
+            );
+            // Convert CSS px (96dpi) to microns (1px = 264.583 microns) + small bottom feed margin
+            const heightMicrons = Math.max(60000, Math.ceil(contentHeightPx * 264.583) + 12000);
+
+            printWin.webContents.print(
+              {
+                silent: false,
+                printBackground: true,
+                margins: { marginType: 'none' },
+                pageSize: {
+                  width: widthMm * 1000,
+                  height: heightMicrons,
+                },
+              },
+              (success, failureReason) => {
+                if (!printWin.isDestroyed()) printWin.close();
+                if (success) {
+                  resolve({ success: true, data: true });
+                } else {
+                  resolve({
+                    success: false,
+                    error: { code: 'PRINT_FAILED', message: failureReason || 'Print cancelled' },
+                  });
+                }
+              },
+            );
+          } catch (err) {
+            if (!printWin.isDestroyed()) printWin.close();
+            resolve({
+              success: false,
+              error: { code: 'PRINT_ERROR', message: (err as Error).message },
+            });
+          }
+        });
+
+        printWin
+          .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(fullHtml)}`)
+          .catch((err) => {
+            if (!printWin.isDestroyed()) printWin.close();
+            resolve({
+              success: false,
+              error: { code: 'PRINT_LOAD_ERROR', message: (err as Error).message },
+            });
+          });
+      });
+    },
+  );
+
   // Sub-Handlers Registration
   registerInventoryIpcHandlers(db);
   registerPurchasingIpcHandlers(db);

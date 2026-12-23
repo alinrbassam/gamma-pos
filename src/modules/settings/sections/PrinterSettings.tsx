@@ -14,8 +14,33 @@ export const PrinterSettings: React.FC = () => {
   const [paperWidth, setPaperWidth] = useState<'80mm' | '58mm'>('80mm');
   const [testPrintSuccess, setTestPrintSuccess] = useState<boolean>(false);
 
-  const handleTestPrint = () => {
+  const handleTestPrint = async () => {
     setTestPrintSuccess(true);
+    const widthMm = paperWidth === '58mm' ? 58 : 80;
+    if (window.api?.printThermalHtml) {
+      const storeName = config?.businessName || (isAr ? 'غاما كافيه' : 'Gamma POS');
+      const html = `
+        <div class="banner">${storeName}</div>
+        <div class="order-badge">${isAr ? 'اختبار الطابعة الحرارية' : 'THERMAL PRINTER TEST'}</div>
+        <table class="meta">
+          <tr><td>${isAr ? 'المقاس:' : 'Paper Size:'}</td><td>${paperWidth}</td></tr>
+          <tr><td>${isAr ? 'التاريخ:' : 'Date:'}</td><td>${formatDateTime(new Date())}</td></tr>
+        </table>
+        <div class="total-box">
+          <div class="row grand"><span>${isAr ? 'الحالة:' : 'STATUS:'}</span><span>${isAr ? 'جاهز ✓' : 'READY ✓'}</span></div>
+        </div>
+        <div class="footer">
+          <div class="stars">✦ ✦ ✦</div>
+          <div>${isAr ? 'الطباعة تعمل بعرض كامل ووضوح تام' : 'Full-width crisp thermal printing verified!'}</div>
+        </div>
+      `;
+      await window.api.printThermalHtml({
+        html,
+        widthMm,
+        dir: isAr ? 'rtl' : 'ltr',
+      });
+      return;
+    }
     setTimeout(() => {
       window.print();
     }, 150);

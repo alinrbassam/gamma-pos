@@ -9,6 +9,7 @@ const IPC_CHANNELS = {
   BACKUP_RESTORE: 'backup:restore',
   LICENSING_VERIFY: 'licensing:verify',
   PRINTING_RECEIPT: 'printing:receipt',
+  PRINTING_HTML: 'printing:html',
   UPDATER_CHECK: 'updater:check',
 
   // Phase 2 Channels
@@ -809,6 +810,13 @@ export const api = {
     ipcRenderer.invoke(IPC_CHANNELS.HOOKAH_SAVE_FLAVOR, payload),
   deleteHookahFlavor: (id: string): Promise<ApiResponse<any>> =>
     ipcRenderer.invoke(IPC_CHANNELS.HOOKAH_DELETE_FLAVOR, id),
+
+  // Thermal Receipt Printing (Dedicated 80mm/58mm Electron Print Window)
+  printThermalHtml: (payload: {
+    html: string;
+    widthMm?: number;
+    dir?: 'rtl' | 'ltr';
+  }): Promise<ApiResponse<boolean>> => ipcRenderer.invoke(IPC_CHANNELS.PRINTING_HTML, payload),
 
   // Zoom controls
   setZoomFactor: (factor: number): void => {
