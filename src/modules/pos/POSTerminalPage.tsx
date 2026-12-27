@@ -205,9 +205,7 @@ const getProductVisualTheme = (
 };
 
 const normalizeLbpAmount = (amountUsd: number, rate: number): number => {
-  const rawLbp = amountUsd * rate;
-  const roundedThousand = Math.round(rawLbp / 1000) * 1000;
-  return Math.abs(rawLbp - roundedThousand) <= 450 && rawLbp >= 1000 ? roundedThousand : Math.round(rawLbp);
+  return Math.round((amountUsd || 0) * (rate || 89500));
 };
 
 const playScanBeep = (type: 'success' | 'error' = 'success') => {

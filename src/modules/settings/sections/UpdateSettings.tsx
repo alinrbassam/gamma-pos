@@ -7,6 +7,18 @@ import { Badge } from '@components/ui/Badge';
 import { RefreshCw, CheckCircle2, Download, Sparkles, ShieldCheck } from 'lucide-react';
 
 const VERSION_CHANGELOG: Record<string, { en: string[]; ar: string[] }> = {
+  '1.0.22': {
+    en: [
+      'Split Table Payment (Dine-In): Guests can now pay only their selected items and quantities from a table — prints a receipt for their portion, records exact COGS/P&L, and keeps the remaining unpaid items active on the table for their friends.',
+      'Quick Price Edit on Table Orders: Inline editable L.L. price box on every item inside the Add Items to Table modal with 1-click Reset.',
+      'Exact L.L. Price Entry: Removed 1,000-L.L. price snapping so any exact LBP price (e.g. 1,100, 1,200, 1,250 L.L.) is preserved everywhere in POS, Product Form, and startup checks.',
+    ],
+    ar: [
+      'تقسيم حساب الطاولة (دفع جزئي): يمكن للزبون الآن دفع الأصناف والكميات الخاصة به فقط من الطاولة — مع طباعة فاتورة لطلبه فقط، تسجيل التكلفة والأرباح بدقة، وإبقاء باقي الأصناف مفتوحة على الطاولة لأصدقائه.',
+      'تعديل سريع للأسعار داخل الطاولات: خانة سعر بالليرة اللبنانية قابلة للتعديل مباشرة لكل صنف عند الإضافة إلى الطاولة مع زر إعادة السعر الافتراضي.',
+      'إدخال دقيق للأسعار بالليرة: إزالة تقريب الـ 1,000 ليرة ليتم حفظ أي مبلغ دقيق (مثل 1,100 أو 1,200 ل.ل) بدقة تامة في نقطة البيع والمنتجات.',
+    ],
+  },
   '1.0.21': {
     en: [
       'Visual Financial P&L Dashboard: Added 3 interactive Donut/Pie Charts (Revenue Split, Revenue by Department, and Operating Expenses Breakdown).',

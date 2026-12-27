@@ -118,6 +118,7 @@ export const TablesPage: React.FC = () => {
   const [itemSearch, setItemSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [itemQuantities, setItemQuantities] = useState<Record<string, number>>({});
+  const [customPricesLbp, setCustomPricesLbp] = useState<Record<string, string>>({});
 
   // 3. Transfer Table Modal State
   const [transferringTab, setTransferringTab] = useState<DineInTab | null>(null);
@@ -131,6 +132,8 @@ export const TablesPage: React.FC = () => {
 
   // 4. Settle / Checkout Modal State
   const [checkingOutTab, setCheckingOutTab] = useState<DineInTab | null>(null);
+  const [checkoutMode, setCheckoutMode] = useState<'full' | 'split'>('full');
+  const [splitQuantities, setSplitQuantities] = useState<Record<string, number>>({});
   const [checkoutPaidLbp, setCheckoutPaidLbp] = useState<string>('');
   const [completedSale, setCompletedSale] = useState<any | null>(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
@@ -339,6 +342,14 @@ export const TablesPage: React.FC = () => {
   const handleAddItemToTab = async (product: any) => {
     if (!addingToTab) return;
     const qty = itemQuantities[product.id] || 1;
+    const customRaw = customPricesLbp[product.id];
+    const hasCustomPrice = customRaw !== undefined && customRaw.trim() !== '';
+    const customLbp = hasCustomPrice ? parseInt(customRaw.replace(/[^0-9]/g, ''), 10) : NaN;
+    const unitPriceUsd =
+      hasCustomPrice && !isNaN(customLbp) && usdToLbpRate > 0
+        ? customLbp / usdToLbpRate
+        : product.selling_price || 0;
+
     try {
       if (window.api?.addTableItem) {
         const res = await window.api.addTableItem({
@@ -346,7 +357,7 @@ export const TablesPage: React.FC = () => {
           productId: product.id,
           productName: product.name_en || product.name_ar || 'Product',
           quantity: qty,
-          unitPriceUsd: product.selling_price || 0,
+          unitPriceUsd,
         });
 
         if (res.success) {
@@ -466,21 +477,68 @@ export const TablesPage: React.FC = () => {
   };
 
   // 4. CHECKOUT / SETTLE TAB HANDLER
+  const computeSplitTotals = (tab: DineInTab, qtyMap: Record<string, number>) => {
+    let usd = 0;
+    for (const it of tab.items) {
+      const q = Math.min(it.quantity, Math.max(0, qtyMap[it.id] || 0));
+      if (q > 0) {
+        usd += q * (it.unit_price_usd || 0);
+      }
+    }
+    const roundedUsd = Math.round(usd * 1e6) / 1e6;
+    const lbp = Math.round(roundedUsd * usdToLbpRate);
+    return { usd: roundedUsd, lbp };
+  };
+
   const handleOpenCheckout = (tab: DineInTab) => {
     setCheckingOutTab(tab);
+    setCheckoutMode('full');
+    setSplitQuantities({});
     setCheckoutPaidLbp(tab.total_lbp > 0 ? tab.total_lbp.toLocaleString('en-US') : '');
+  };
+
+  const updateSplitQty = (itemId: string, nextQty: number, maxQty: number) => {
+    if (!checkingOutTab) return;
+    const clamped = Math.max(0, Math.min(maxQty, nextQty));
+    const updated = { ...splitQuantities, [itemId]: clamped };
+    setSplitQuantities(updated);
+    const { lbp } = computeSplitTotals(checkingOutTab, updated);
+    setCheckoutPaidLbp(lbp > 0 ? lbp.toLocaleString('en-US') : '');
   };
 
   const handleConfirmCheckout = async () => {
     if (!checkingOutTab) return;
-    const grandTotalUsd = checkingOutTab.total_usd;
-    const grandTotalLbp = checkingOutTab.total_lbp;
+    const isSplit = checkoutMode === 'split';
+    const splitItems = isSplit
+      ? checkingOutTab.items
+          .map((it) => ({
+            itemId: it.id,
+            quantity: Math.min(it.quantity, Math.max(0, splitQuantities[it.id] || 0)),
+          }))
+          .filter((s) => s.quantity > 0)
+      : undefined;
+
+    if (isSplit && (!splitItems || splitItems.length === 0)) {
+      alert(
+        language === 'ar'
+          ? 'يرجى اختيار صنف واحد على الأقل للدفع الجزئي!'
+          : 'Please select at least one item to pay!',
+      );
+      return;
+    }
+
+    const activeTotals = isSplit
+      ? computeSplitTotals(checkingOutTab, splitQuantities)
+      : { usd: checkingOutTab.total_usd, lbp: checkingOutTab.total_lbp };
+
+    const grandTotalUsd = activeTotals.usd;
+    const grandTotalLbp = activeTotals.lbp;
     const numPaidLbp = parseFloat(checkoutPaidLbp.replace(/,/g, '')) || 0;
 
     if (numPaidLbp < grandTotalLbp) {
       alert(
         language === 'ar'
-          ? `المبلغ المدفوع (${formatLBP(numPaidLbp)}) أقل من الحساب الإجمالي (${formatLBP(grandTotalLbp)})!`
+          ? `المبلغ المدفوع (${formatLBP(numPaidLbp)}) أقل من الحساب المطلوب (${formatLBP(grandTotalLbp)})!`
           : `Amount paid (${formatLBP(numPaidLbp)}) is less than total (${formatLBP(grandTotalLbp)})!`,
       );
       return;
@@ -508,6 +566,7 @@ export const TablesPage: React.FC = () => {
           changeLbp,
           customerName: checkingOutTab.customer_name || undefined,
           customerPhone: checkingOutTab.customer_phone || undefined,
+          ...(splitItems ? { splitItems } : {}),
         });
 
         if (res.success && res.data) {
@@ -1178,7 +1237,10 @@ export const TablesPage: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => setAddingToTab(null)}
+                onClick={() => {
+                  setAddingToTab(null);
+                  setCustomPricesLbp({});
+                }}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold"
               >
                 ✕
@@ -1343,6 +1405,11 @@ export const TablesPage: React.FC = () => {
                 })
                 .map((p) => {
                   const qty = itemQuantities[p.id] || 1;
+                  const defaultPriceLbp = Math.round((p.selling_price || 0) * usdToLbpRate);
+                  const displayedPriceStr =
+                    customPricesLbp[p.id] !== undefined
+                      ? customPricesLbp[p.id]
+                      : defaultPriceLbp.toLocaleString('en-US');
                   return (
                     <div
                       key={p.id}
@@ -1352,10 +1419,44 @@ export const TablesPage: React.FC = () => {
                         <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block truncate">
                           {p.name_en || p.name_ar}
                         </span>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <span className="font-extrabold text-xs text-[#DF7E63] font-mono">
-                            {formatLBP(Math.round((p.selling_price || 0) * usdToLbpRate))}
-                          </span>
+                        {/* Quick Editable Unit Price in LBP */}
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <div
+                            className="inline-flex items-center gap-1 bg-white dark:bg-[#121316] border border-slate-200 dark:border-[#2C303B] focus-within:border-[#C83818] focus-within:ring-1 focus-within:ring-[#C83818] rounded-lg px-2 py-0.5 transition-colors"
+                            title={language === 'ar' ? 'انقر لتعديل السعر السريع بالليرة' : 'Click to edit quick price in L.L'}
+                          >
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={displayedPriceStr}
+                              onFocus={(e) => e.currentTarget.select()}
+                              onChange={(e) => {
+                                const digits = e.target.value.replace(/[^0-9]/g, '');
+                                setCustomPricesLbp((prev) => ({
+                                  ...prev,
+                                  [p.id]: digits ? Number(digits).toLocaleString('en-US') : '',
+                                }));
+                              }}
+                              className="w-20 bg-transparent font-extrabold text-xs text-[#DF7E63] font-mono focus:outline-none"
+                            />
+                            <span className="text-[10px] text-slate-400 font-bold select-none">L.L</span>
+                          </div>
+                          {customPricesLbp[p.id] !== undefined &&
+                            customPricesLbp[p.id] !== defaultPriceLbp.toLocaleString('en-US') && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCustomPricesLbp((prev) => {
+                                    const next = { ...prev };
+                                    delete next[p.id];
+                                    return next;
+                                  })
+                                }
+                                className="text-[10px] text-slate-400 hover:text-rose-500 underline"
+                              >
+                                {language === 'ar' ? 'إعادة' : 'Reset'}
+                              </button>
+                            )}
                         </div>
                       </div>
 
@@ -1415,7 +1516,12 @@ export const TablesPage: React.FC = () => {
             </div>
 
             <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-[#21242B]">
-              <Button onClick={() => setAddingToTab(null)}>
+              <Button
+                onClick={() => {
+                  setAddingToTab(null);
+                  setCustomPricesLbp({});
+                }}
+              >
                 {language === 'ar' ? 'تم / إغلاق' : 'Done / Close'}
               </Button>
             </div>
@@ -1704,76 +1810,251 @@ export const TablesPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Items Summary Table */}
-            <div className="max-h-40 overflow-y-auto space-y-1 pr-1 text-xs">
-              {checkingOutTab.items.map((it) => (
-                <div
-                  key={it.id}
-                  className="flex items-center justify-between py-1.5 px-2.5 bg-slate-50 dark:bg-[#181A20] rounded-lg"
-                >
-                  <span className="text-slate-700 dark:text-slate-300 font-semibold truncate">
-                    {it.quantity}x {formatTabItemTitle(it.product_name)}
-                  </span>
-                  <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                    {formatLBP(Math.round((it.line_total_usd || 0) * usdToLbpRate))}
-                  </span>
+            {/* Full Table vs Split / Partial Payment Mode Switcher */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-[#1A1C22] rounded-xl border border-slate-200 dark:border-[#282C35] text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setCheckoutMode('full');
+                  setCheckoutPaidLbp(
+                    checkingOutTab.total_lbp > 0 ? checkingOutTab.total_lbp.toLocaleString('en-US') : '',
+                  );
+                }}
+                className={`py-2 rounded-lg transition-all ${
+                  checkoutMode === 'full'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {language === 'ar' ? '🧾 دفع كامل الطاولة' : '🧾 Full Table'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCheckoutMode('split');
+                  setSplitQuantities({});
+                  setCheckoutPaidLbp('');
+                }}
+                className={`py-2 rounded-lg transition-all ${
+                  checkoutMode === 'split'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {language === 'ar' ? '✂️ تقسيم الحساب (دفع جزئي)' : '✂️ Split / Pay Selected'}
+              </button>
+            </div>
+
+            {checkoutMode === 'split' && (
+              <div className="flex items-center justify-between text-[11px] px-1">
+                <span className="text-amber-700 dark:text-amber-400 font-bold">
+                  {language === 'ar'
+                    ? 'اختر الأصناف والكميات التي يريد الزبون دفعها الآن:'
+                    : 'Select items & quantities this guest is paying now:'}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allMap: Record<string, number> = {};
+                      checkingOutTab.items.forEach((it) => {
+                        allMap[it.id] = it.quantity;
+                      });
+                      setSplitQuantities(allMap);
+                      const { lbp } = computeSplitTotals(checkingOutTab, allMap);
+                      setCheckoutPaidLbp(lbp > 0 ? lbp.toLocaleString('en-US') : '');
+                    }}
+                    className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                  >
+                    {language === 'ar' ? 'الكل' : 'All'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSplitQuantities({});
+                      setCheckoutPaidLbp('');
+                    }}
+                    className="text-rose-500 font-bold hover:underline"
+                  >
+                    {language === 'ar' ? 'مسح' : 'Clear'}
+                  </button>
                 </div>
-              ))}
+              </div>
+            )}
+
+            {/* Items Summary Table */}
+            <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 text-xs">
+              {checkingOutTab.items.map((it) => {
+                const selectedQty = splitQuantities[it.id] || 0;
+                const isSelected = selectedQty > 0;
+                const unitLbp = Math.round((it.unit_price_usd || 0) * usdToLbpRate);
+                const fullLineLbp = Math.round((it.line_total_usd || 0) * usdToLbpRate);
+                const selectedLineLbp = Math.round(selectedQty * (it.unit_price_usd || 0) * usdToLbpRate);
+
+                if (checkoutMode === 'split') {
+                  return (
+                    <div
+                      key={it.id}
+                      className={`flex items-center justify-between gap-2 py-2 px-2.5 rounded-xl border transition-colors ${
+                        isSelected
+                          ? 'bg-amber-500/10 border-amber-500/40'
+                          : 'bg-slate-50 dark:bg-[#181A20] border-slate-200 dark:border-[#252833]'
+                      }`}
+                    >
+                      <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={(e) =>
+                            updateSplitQty(it.id, e.target.checked ? it.quantity : 0, it.quantity)
+                          }
+                          className="w-4 h-4 accent-amber-600 rounded cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="text-slate-800 dark:text-slate-200 font-bold block truncate">
+                            {formatTabItemTitle(it.product_name)}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {formatLBP(unitLbp)} × {it.quantity}
+                          </span>
+                        </div>
+                      </label>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center bg-white dark:bg-[#0E0F12] border border-slate-300 dark:border-[#2C303B] rounded-lg overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => updateSplitQty(it.id, selectedQty - 1, it.quantity)}
+                            className="w-6 h-6 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-8 text-center font-mono font-black text-xs">
+                            {selectedQty}/{it.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateSplitQty(it.id, selectedQty + 1, it.quantity)}
+                            className="w-6 h-6 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100 min-w-[78px] text-right">
+                          {formatLBP(selectedLineLbp)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={it.id}
+                    className="flex items-center justify-between py-1.5 px-2.5 bg-slate-50 dark:bg-[#181A20] rounded-lg"
+                  >
+                    <span className="text-slate-700 dark:text-slate-300 font-semibold truncate">
+                      {it.quantity}x {formatTabItemTitle(it.product_name)}
+                    </span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                      {formatLBP(fullLineLbp)}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Grand Total Highlight */}
-            <div className="p-4 bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 rounded-2xl flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block">
-                  {language === 'ar' ? 'المبلغ المطلوب للدفع:' : 'Total Amount Due:'}
-                </span>
-              </div>
-              <div className="text-right">
-                <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono block">
-                  {formatLBP(checkingOutTab.total_lbp)}
-                </span>
-              </div>
-            </div>
+            {(() => {
+              const activeDueLbp =
+                checkoutMode === 'split'
+                  ? computeSplitTotals(checkingOutTab, splitQuantities).lbp
+                  : checkingOutTab.total_lbp;
+              const remainingTableLbp = Math.max(0, checkingOutTab.total_lbp - activeDueLbp);
+              const pLbp = parseFloat(checkoutPaidLbp.replace(/,/g, '')) || 0;
+              const changeLbp = Math.max(0, pLbp - activeDueLbp);
 
-            {/* LBP Cash Payment */}
-            <div className="space-y-3">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {language === 'ar' ? 'المبلغ المدفوع بالليرة اللبنانية (L.L):' : 'Payment in LBP (L.L):'}
-              </label>
-
-              <div>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={checkoutPaidLbp}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/[^0-9]/g, '');
-                    setCheckoutPaidLbp(digits ? Number(digits).toLocaleString('en-US') : '');
-                  }}
-                  placeholder="0"
-                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
-              </div>
-
-              {/* Live Change Calculation */}
-              {(() => {
-                const pLbp = parseFloat(checkoutPaidLbp.replace(/,/g, '')) || 0;
-                const changeLbp = Math.max(0, pLbp - checkingOutTab.total_lbp);
-
-                return (
-                  <div className="p-3 bg-slate-100 dark:bg-[#1E2028] rounded-xl flex items-center justify-between text-xs">
-                    <span className="text-slate-600 dark:text-slate-400 font-semibold">
-                      {language === 'ar' ? 'الباقي للزبون (Change):' : 'Change Due:'}
-                    </span>
-                    <div className="text-right font-mono font-bold">
-                      <span className="text-emerald-600 dark:text-emerald-400">
-                        {formatLBP(changeLbp)}
+              return (
+                <>
+                  <div
+                    className={`p-4 rounded-2xl border flex items-center justify-between ${
+                      checkoutMode === 'split'
+                        ? 'bg-amber-500/10 dark:bg-amber-500/15 border-amber-500/30'
+                        : 'bg-emerald-500/10 dark:bg-emerald-500/15 border-emerald-500/30'
+                    }`}
+                  >
+                    <div>
+                      <span
+                        className={`text-xs font-bold block ${
+                          checkoutMode === 'split'
+                            ? 'text-amber-800 dark:text-amber-300'
+                            : 'text-emerald-800 dark:text-emerald-300'
+                        }`}
+                      >
+                        {checkoutMode === 'split'
+                          ? language === 'ar'
+                            ? 'المبلغ المطلوب الآن (دفع جزئي):'
+                            : 'Selected Split Amount Due:'
+                          : language === 'ar'
+                          ? 'المبلغ المطلوب للدفع:'
+                          : 'Total Amount Due:'}
+                      </span>
+                      {checkoutMode === 'split' && remainingTableLbp > 0 && (
+                        <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 block mt-0.5">
+                          {language === 'ar' ? 'المتبقي على الطاولة:' : 'Remaining on table:'}{' '}
+                          {formatLBP(remainingTableLbp)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-right">
+                      <span
+                        className={`text-xl font-black font-mono block ${
+                          checkoutMode === 'split'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        {formatLBP(activeDueLbp)}
                       </span>
                     </div>
                   </div>
-                );
-              })()}
-            </div>
+
+                  {/* LBP Cash Payment */}
+                  <div className="space-y-3">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      {language === 'ar' ? 'المبلغ المدفوع بالليرة اللبنانية (L.L):' : 'Payment in LBP (L.L):'}
+                    </label>
+
+                    <div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={checkoutPaidLbp}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^0-9]/g, '');
+                          setCheckoutPaidLbp(digits ? Number(digits).toLocaleString('en-US') : '');
+                        }}
+                        placeholder="0"
+                        className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#0E0F12] border border-slate-300 dark:border-[#282C35] rounded-xl text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    {/* Live Change Calculation */}
+                    <div className="p-3 bg-slate-100 dark:bg-[#1E2028] rounded-xl flex items-center justify-between text-xs">
+                      <span className="text-slate-600 dark:text-slate-400 font-semibold">
+                        {language === 'ar' ? 'الباقي للزبون (Change):' : 'Change Due:'}
+                      </span>
+                      <div className="text-right font-mono font-bold">
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {formatLBP(changeLbp)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
 
             <div className="flex gap-2 pt-2">
               <Button

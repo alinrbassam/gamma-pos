@@ -447,7 +447,7 @@ export class TablesService {
 
     let resultItem: DineInTabItemEntity;
 
-    if (existing) {
+    if (existing && Math.abs((existing.unit_price_usd || 0) - unitPrice) < 1e-5) {
       const newQty = existing.quantity + qty;
       const newLineTotal = Math.round(newQty * unitPrice * 1e6) / 1e6;
       this.db
@@ -794,6 +794,7 @@ export class TablesService {
     customerName?: string;
     customerPhone?: string;
     notes?: string;
+    splitItems?: Array<{ itemId: string; quantity: number }>;
   }): any {
     const tab = this.db
       .prepare("SELECT * FROM dine_in_tabs WHERE id = ? AND status = 'Active'")
@@ -803,16 +804,56 @@ export class TablesService {
       throw new Error('Active tab not found');
     }
 
-    const items = this.db
+    const allTabItems = this.db
       .prepare('SELECT * FROM dine_in_tab_items WHERE tab_id = ?')
       .all(params.tabId) as DineInTabItemEntity[];
 
-    if (items.length === 0) {
+    if (allTabItems.length === 0) {
       // Empty tab: simply cancel or complete
       this.db
         .prepare("UPDATE dine_in_tabs SET status = 'Completed', closed_at = datetime('now', 'localtime') WHERE id = ?")
         .run(params.tabId);
       return { success: true, message: 'Empty tab closed' };
+    }
+
+    const isSplitRequest = Array.isArray(params.splitItems) && params.splitItems.length > 0;
+    const splitQtyById = new Map<string, number>();
+    if (isSplitRequest) {
+      for (const s of params.splitItems!) {
+        if (s.quantity > 0) {
+          splitQtyById.set(s.itemId, (splitQtyById.get(s.itemId) || 0) + s.quantity);
+        }
+      }
+    }
+
+    const items: DineInTabItemEntity[] = isSplitRequest
+      ? allTabItems
+          .filter((it) => splitQtyById.has(it.id))
+          .map((it) => {
+            const payQty = Math.min(it.quantity, splitQtyById.get(it.id) || 0);
+            const lineTotal = Math.round(payQty * it.unit_price_usd * 1e6) / 1e6;
+            return {
+              ...it,
+              quantity: payQty,
+              line_total_usd: lineTotal,
+            };
+          })
+          .filter((it) => it.quantity > 0)
+      : allTabItems;
+
+    if (items.length === 0) {
+      throw new Error('No items selected for split payment');
+    }
+
+    let tabRemainingAfterSplit = false;
+    if (isSplitRequest) {
+      for (const orig of allTabItems) {
+        const paying = splitQtyById.get(orig.id) || 0;
+        if (orig.quantity - paying > 0.0001) {
+          tabRemainingAfterSplit = true;
+          break;
+        }
+      }
     }
 
     const grandTotalUsd = Math.round(items.reduce((sum, it) => sum + it.line_total_usd, 0) * 1e6) / 1e6;
@@ -973,10 +1014,29 @@ export class TablesService {
         );
       }
 
-      // 4. Mark tab completed
-      this.db
-        .prepare("UPDATE dine_in_tabs SET status = 'Completed', closed_at = ? WHERE id = ?")
-        .run(now, params.tabId);
+      // 4. Update remaining items or close tab
+      if (isSplitRequest && tabRemainingAfterSplit) {
+        for (const orig of allTabItems) {
+          const paying = splitQtyById.get(orig.id) || 0;
+          if (paying <= 0) continue;
+          const remainingQty = Math.round((orig.quantity - paying) * 100) / 100;
+          if (remainingQty <= 0) {
+            this.db.prepare('DELETE FROM dine_in_tab_items WHERE id = ?').run(orig.id);
+          } else {
+            const newLineTotal = Math.round(remainingQty * orig.unit_price_usd * 1e6) / 1e6;
+            this.db
+              .prepare('UPDATE dine_in_tab_items SET quantity = ?, line_total_usd = ? WHERE id = ?')
+              .run(remainingQty, newLineTotal, orig.id);
+          }
+        }
+        this.db
+          .prepare("UPDATE dine_in_tabs SET updated_at = datetime('now', 'localtime') WHERE id = ?")
+          .run(params.tabId);
+      } else {
+        this.db
+          .prepare("UPDATE dine_in_tabs SET status = 'Completed', closed_at = ? WHERE id = ?")
+          .run(now, params.tabId);
+      }
     })();
 
     logger.info('TablesService', `Successfully checked out tab ${params.tabId} on ${tab.table_name}, Invoice: ${invoiceNumber}`);

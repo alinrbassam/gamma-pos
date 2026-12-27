@@ -260,6 +260,11 @@ export function reconcileLbpProductPrices(db: Database.Database): void {
 
   const healLbp = (valUsd: number, saleRate: number): number | null => {
     if (!valUsd || valUsd <= 0) return null;
+    // Only heal legacy values that were rounded to 2 decimal USD places (e.g. 0.33, 11.11)
+    // Never alter intentional exact LBP prices like 1,100 or 1,200 (which have >2 decimal places)
+    const isLegacyTwoDecimalUsd = Math.abs(valUsd - Math.round(valUsd * 100) / 100) < 1e-9;
+    if (!isLegacyTwoDecimalUsd) return null;
+
     const rawLbp = valUsd * saleRate;
     const roundedThousand = Math.round(rawLbp / 1000) * 1000;
     const diff = Math.abs(rawLbp - roundedThousand);
